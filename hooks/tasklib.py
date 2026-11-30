@@ -1,5 +1,6 @@
 """Shared helpers for the task hooks: find the TASK.md a session or subagent is working on."""
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -52,9 +53,11 @@ def resolve(ref, cwd):
 
 
 def find_task(data):
-    """A subagent is briefed with its TASK.md path, so take the first reference; a main session may switch tasks, so take the last."""
+    """A subagent or a Herdr worker (DEVKIT_ROLE) is briefed with its TASK.md path, so take the first reference; a main session may switch tasks, so take the last."""
     cwd = data.get("cwd") or "."
     sub = subagent_transcript(data) if data.get("agent_id") or data.get("agent_transcript_path") else None
+    if not sub and os.environ.get("DEVKIT_ROLE"):
+        sub = data.get("transcript_path")
     sources = [(head(sub), False)] if sub else []
     sources.append((tail(data.get("transcript_path") or ""), True))
     for text, newest_first in sources:

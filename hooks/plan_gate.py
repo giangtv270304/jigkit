@@ -22,6 +22,8 @@ BACKTICKED = re.compile(r"`([^`\s]+)`")
 SKIP_FILE = Path(__file__).resolve().parent / "lib" / "skip-generated.sh"
 REDIRECT = re.compile(r"(?<![0-9&])>>?\s*([^\s;&|<>()]+)")
 SEPARATORS = {";", "&&", "||", "|", "&"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
 def generated_patterns():
@@ -38,7 +40,8 @@ def is_generated(target):
 
 
 def bash_targets(cmd, cwd):
-    found = set(REDIRECT.findall(cmd))
+    cmd = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], cmd)
+    found = set(REDIRECT.findall(QUOTED.sub("''", cmd)))
     try:
         words = shlex.split(cmd, posix=True)
     except ValueError:

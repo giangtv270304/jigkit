@@ -64,3 +64,22 @@ class PlanGateTest(TempDirCase):
         subprocess.run(["git", "-C", str(self.tmp), "checkout", "-q", "-b", "feat/x"], check=True)
         self.assertEqual(self.gate("internal/service/create_x.go", role="worker"), "")
         self.assertEqual(self.gate("internal/service/create_x.go"), "")
+
+    def test_bash_heredoc_body_and_quotes_are_not_targets(self):
+        body = "cat > internal/service/create_x.go <<'EOF'\nif d > time.Second {\n\tt.Fatalf(\"got %q\", s)\n}\nEOF\ngo vet ./..."
+        for cmd in (body, 'echo "a > b.go"', "grep -n 'x > y.go' a.go"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.gate(None, role="worker", command=cmd), "")
+
+    def test_bash_heredoc_target_outside_plan_is_asked(self):
+        cmd = "cat > internal/repo/x.go <<EOF\npackage repo\nEOF"
+        self.assertIn('"ask"', self.gate(None, role="worker", command=cmd))
+
+    def test_worker_uses_briefed_task_not_latest_mention(self):
+        other = self.tmp / "work" / "other" / "TASK.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("# other\n\n## Kế hoạch\n- [ ] `internal/repo/x.go`\n", encoding="utf-8")
+        with self.transcript.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"text": f"ls output: {other}"}) + "\n")
+        self.assertEqual(self.gate("internal/service/create_x.go", role="worker"), "")
+        self.assertIn('"ask"', self.gate("internal/repo/x.go", role="worker"))
