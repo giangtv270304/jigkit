@@ -201,7 +201,7 @@ check_rm() {
   done
   [ "$rec" = 1 ] && [ "$frc" = 1 ] || return 0
   for a in ${ops[@]+"${ops[@]}"}; do
-    rm_target_ok "$a" || block "rm -rf on '$a' is not allowed. Only /tmp, \$TMPDIR, node_modules, dist, build, __pycache__ or a worktree are; otherwise drop -f or name a safe path."
+    rm_target_ok "$a" || block "rm -rf on '$a' is not allowed. Only /tmp, \$TMPDIR, node_modules, dist, build, __pycache__ or a worktree are; otherwise drop -f or name a safe path. The guard does not expand variables: write the path itself (\"\$TMPDIR/x\" or /private/tmp/...), not \$T/x."
   done
   return 0
 }
