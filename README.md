@@ -55,7 +55,7 @@ flowchart LR
     T --> D[Build<br/>developer]
     D --> V{Verify hooks<br/>build · vet · test}
     V -->|red| D
-    V -->|green| R[Review<br/>reviewer · security]
+    V -->|green| R[Review<br/>reviewer · security · data · ops]
     R -->|approval 2| S[Ship<br/>commit · PR]
 ```
 
@@ -95,7 +95,7 @@ Every step writes to the same `TASK.md`. Agents report `DONE`, `DONE_WITH_CONCER
 | `herdr_agent_gate.py` | hidden subagents inside Herdr (work runs in visible panes) |
 | `.githooks/`, `git-local/` | secrets, IPs, denylisted names, AI files and bad commit messages reaching git |
 
-Also: 6 agents (`architect`, `tester`, `developer`, `reviewer`, `security-reviewer`, `improver`), 12 rules and 2 output styles (`engineer-brief`, `plain-words`).
+Also: 8 agents (`architect`, `tester`, `developer`, `reviewer`, `security-reviewer`, `data-reviewer`, `ops-reviewer`, `improver`), 12 rules and 2 output styles (`engineer-brief`, `plain-words`).
 
 ## Make it yours
 
@@ -146,7 +146,7 @@ Remove with `claude plugin uninstall gopls-lsp`. A value you set to `false` in `
 
 `rules/herdr.md` and `skills/herdr-dispatch` act only inside the Herdr app; elsewhere they fall back to subagents. Why and how: [herdr/README.md](herdr/README.md).
 
-- `herdr-dispatch` opens agents as panes: `helper` (one-off, read-only by default), `worker` (a plan step), `reviewer` (reviews by `agents/reviewer.md` or `security-reviewer.md`).
+- `herdr-dispatch` opens agents as panes: `helper` (one-off, read-only by default), `worker` (a plan step), `reviewer` (reviews by an agent in `agents/`, picked with `lens: <agent>` in the brief).
 - In one repo, each independent step gets its own worktree (`dispatch.py --worktree <branch>`). The lead merges in plan order and removes a worktree only after its branch is merged.
 - A repo another task is using (off its default branch, dirty, or with an agent in it) always gets a worktree.
 - Worktrees go to `worktrees.directory` in `~/.config/herdr-app/settings.json` (default `~/.herdr/worktrees`). Claude asks to trust each new worktree, so the agent shows Blocked until you answer.
@@ -161,7 +161,7 @@ Remove with `claude plugin uninstall gopls-lsp`. A value you set to `false` in `
 | Path | What |
 |---|---|
 | `skills/` | 24 skills, one folder each with `SKILL.md` |
-| `agents/` | architect, tester, developer, reviewer, security-reviewer, improver |
+| `agents/` | architect, tester, developer, reviewer, security-reviewer, data-reviewer, ops-reviewer, improver |
 | `rules/` | comments, commits, Go, pull requests, review levels, writing style, preferences, diagrams, instructions, writing-instructions, library-apis, herdr |
 | `output-styles/` | `engineer-brief`, `plain-words` |
 | `hooks/` | Claude Code hooks; `task_log.py` and `task_resume.py` keep `TASK.md` context across stops and compactions; `format-edited-file.sh` formats edited files; `lib/` holds the shared generated-file list |

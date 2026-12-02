@@ -6,7 +6,10 @@ import os
 import sys
 
 CODE = {"developer", "tester"}
-REVIEW = {"reviewer", "security-reviewer"}
+
+
+def is_review(kind):
+    return kind == "reviewer" or kind.endswith("-reviewer")
 
 
 def reason(kind):
@@ -16,8 +19,8 @@ def reason(kind):
                 "(tester và developer của một bước gộp vào một pane).")
     return (f"Đang chạy trong Herdr: không chạy {kind} bằng subagent. Mở pane review: "
             "python3 ~/.claude/skills/herdr-dispatch/dispatch.py <repo> review-<slug> "
-            "\"<TASK.md>, branch <b>, commit gốc <sha>\" --template reviewer (security review: một pane security-<slug> "
-            "với chữ security trong câu giao việc), rồi chờ bằng hc wait --children any. Trong pane review: tự review "
+            "\"<TASK.md>, branch <b>, commit gốc <sha>\" --template reviewer (review thêm: một pane <lens>-<slug> "
+            "với lens: <tên agent> trong câu giao việc), rồi chờ bằng hc wait --children any. Trong pane review: tự review "
             "theo ~/.claude/agents/<agent>.md, không gọi subagent.")
 
 
@@ -26,7 +29,7 @@ def main():
         return
     data = json.load(sys.stdin)
     kind = (data.get("tool_input") or {}).get("subagent_type")
-    if kind not in CODE | REVIEW:
+    if not isinstance(kind, str) or (kind not in CODE and not is_review(kind)):
         return
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",

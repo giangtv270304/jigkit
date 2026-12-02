@@ -29,6 +29,13 @@ class HerdrAgentGateTest(unittest.TestCase):
         self.assertIn('"deny"', self.gate("reviewer", role="reviewer"))
         self.assertIn('"deny"', self.gate("security-reviewer", role="reviewer"))
 
+    def test_new_review_lenses_are_denied_in_herdr(self):
+        self.assertIn('"deny"', self.gate("data-reviewer"))
+        self.assertIn('"deny"', self.gate("ops-reviewer", role="reviewer"))
+
+    def test_lookalike_names_pass(self):
+        self.assertEqual(self.gate("reviewer-notes-writer"), "")
+
     def test_reviewer_pane_may_not_call_developer(self):
         self.assertIn('"deny"', self.gate("developer", role="reviewer"))
 
