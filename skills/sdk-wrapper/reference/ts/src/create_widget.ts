@@ -1,6 +1,6 @@
 import type { WidgetClient } from './client';
 import type { ApiResponse } from './response';
-import type { Widget } from './widget_get_by_id';
+import type { Widget } from './get_widget_by_id';
 
 export interface CreateWidgetRequest {
   name: string;

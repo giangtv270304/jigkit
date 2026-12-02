@@ -1,6 +1,6 @@
 import type { WidgetClient } from './client';
 import type { ApiResponse } from './response';
-import type { Widget, WidgetStatus } from './widget_get_by_id';
+import type { Widget, WidgetStatus } from './get_widget_by_id';
 
 /** Fields left out are not sent and the API applies its defaults. */
 export interface ListWidgetsRequest {

@@ -1,9 +1,9 @@
 import { WidgetError } from './errors';
 import { buildQuery, type InternalRequest } from './request';
 import { buildHeaders } from './signer';
-import { createWidget, type CreateWidgetRequest } from './widget_create';
-import { getWidgetById, type GetWidgetByIdRequest } from './widget_get_by_id';
-import { listWidgets, type ListWidgetsRequest } from './widget_list';
+import { createWidget, type CreateWidgetRequest } from './create_widget';
+import { getWidgetById, type GetWidgetByIdRequest } from './get_widget_by_id';
+import { listWidgets, type ListWidgetsRequest } from './list_widgets';
 
 export const VERSION = '0.1.0';
 export const SANDBOX_BASE_URL = 'https://sandbox.widget.example';

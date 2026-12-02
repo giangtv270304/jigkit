@@ -23,11 +23,11 @@ Lives in the SDK repo, not in the skill. Fill every section from the API documen
 
 ## Endpoints
 
-| Method | Path | SDK method | Request | Response data | Notes |
-|---|---|---|---|---|---|
-| POST | `/v1/widgets` | `CreateWidget` | body: `name`, `price`, `currency?`, `note?` | `Widget` | `price` is a decimal string |
-| GET | `/v1/widgets/{widgetId}` | `GetWidgetByID` | path: `widgetId` | `Widget` | 404 `widget_not_found` |
-| GET | `/v1/widgets` | `ListWidgets` | query: `page?`, `pageSize?`, `status?` | `items`, `page`, `pageSize`, `total` | |
+| Docs title | Method | Path | SDK method | Request | Response data | Notes |
+|---|---|---|---|---|---|---|
+| Create widget | POST | `/v1/widgets` | `CreateWidget` | body: `name`, `price`, `currency?`, `note?` | `Widget` | `price` is a decimal string |
+| Get widget by ID | GET | `/v1/widgets/{widgetId}` | `GetWidgetByID` | path: `widgetId` | `Widget` | 404 `widget_not_found` |
+| List widgets | GET | `/v1/widgets` | `ListWidgets` | query: `page?`, `pageSize?`, `status?` | `items`, `page`, `pageSize`, `total` | |
 
 ## Types
 - `Widget`: `id`, `name`, `price` (money, decimal string), `currency`, `status` (`active` \| `archived`), `note` (nullable), `createdAt` (RFC 3339 string)

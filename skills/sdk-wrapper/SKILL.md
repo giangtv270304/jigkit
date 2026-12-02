@@ -13,7 +13,7 @@ Skill này là quy ước cứng. Code mẫu nằm trong `reference/` cạnh fil
 | Request nội bộ, envelope response | `request.go`, `response.go` | `src/request.ts`, `src/response.ts` |
 | Kiểu lỗi và hàm kiểm tra lỗi | `errors.go` | `src/errors.ts` |
 | Ký request | `signer/signer.go` | `src/signer.ts` |
-| Endpoint đọc một / tạo / danh sách | `widget_get_by_id.go`, `widget_create.go`, `widget_list.go` | `src/widget_*.ts` |
+| Endpoint đọc một / tạo / danh sách | `get_widget_by_id.go`, `create_widget.go`, `list_widgets.go` | `src/get_widget_by_id.ts`, ... |
 | Test với server giả | `*_unit_test.go`, `test_helper_test.go` | `src/__tests__/widgets.test.ts`, `helpers.ts` |
 | Test trên sandbox | `widget_integration_test.go` | `src/__tests__/sandbox.test.ts` |
 | Test chữ ký dùng chung | `signer/signer_test.go` | `src/__tests__/signer.test.ts` |
@@ -31,16 +31,18 @@ Skill không chứa gì riêng của một API. Trước khi viết, cần có �
 - Tên SDK, tên package, base URL của sandbox và production.
 - Cách xác thực: header nào, chuỗi nào được ký, thuật toán, cách mã hóa chữ ký.
 - Dạng envelope khi thành công và dạng body khi lỗi. Một API có thể có hơn một dạng: ghi rõ endpoint nào dùng dạng nào.
-- Danh sách endpoint: method, path, tham số path/query/body, response, field nào có thể null, field nào là tiền.
+- Danh sách endpoint: tiêu đề trang docs (dùng để đặt tên file), method, path, tham số path/query/body, response, field nào có thể null, field nào là tiền.
 
 Thiếu mục nào thì hỏi người dùng. Không đoán path, tên field hay cách ký.
 
 ## 2. Cách tổ chức file
 
 - Một package phẳng. Mọi method gắn thẳng vào client: `client.CreateWidget(...)`, `client.getWidgetById(...)`. Không tạo client con theo tài nguyên.
-- Mỗi endpoint một file, tên `<tài_nguyên>_<hành_động>`: `widget_create.go`, `widget_get_by_id.ts`. File đó chứa request, response và method của endpoint.
+- Mỗi endpoint một file. Tên file là tiêu đề trang của endpoint đó trong API docs của nhà cung cấp, viết snake_case, bỏ mạo từ a/an/the: "Create Customer KYC" -> `create_customer_kyc.go`, "Issue an access token" -> `issue_access_token.go`. Test cùng tên: `create_customer_kyc_unit_test.go`. Lý do: người đọc tìm file theo đúng tên họ thấy trên docs. File đó chứa request, response và method của endpoint.
+- Tên method không theo tên file. Đặt theo cột SDK method trong `api-spec.md`.
+- File không ứng với trang docs nào (`client`, `request`, `response`, `errors`, `signer`, `money`, `webhook`) giữ tên cố định. Endpoint không có trang docs riêng thì đặt theo cùng kiểu `<động_từ>_<tài_nguyên>`.
 - Tên file giống nhau giữa các ngôn ngữ. Tên method giống nhau, chỉ khác kiểu chữ của ngôn ngữ: `GetWidgetByID` và `getWidgetById`.
-- Kiểu dùng chung của một tài nguyên (`Widget`, `WidgetStatus`) đặt trong file endpoint đọc chính (`widget_get_by_id`). File khác lấy ra dùng.
+- Kiểu dùng chung của một tài nguyên (`Widget`, `WidgetStatus`) đặt trong file endpoint đọc chính (`get_widget_by_id`). File khác lấy ra dùng.
 - Mỗi endpoint có `XRequest` và `XResponse`, kể cả khi request rỗng hoặc response là alias của kiểu chung. Thêm field sau này không làm đổi chữ ký hàm.
 - File lõi cố định: `client`, `request`, `response`, `errors`, `signer`. Không tạo `utils`, `helpers`, `common`.
 - Số dependency lúc chạy: không có, hoặc ít nhất có thể. Muốn thêm thì hỏi người dùng trước.
