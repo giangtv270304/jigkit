@@ -149,6 +149,12 @@ def main():
                  f"Các bước khác có thể đang chạy song song ở worktree khác.")
     else:
         folder = repo
+        if a.template == "worker":
+            cur = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                                 capture_output=True, text=True).stdout.strip()
+            if cur in ("main", "master"):
+                sys.exit(f"{repo} đang ở branch {cur}: plan_gate chặn worker ghi file ở đó, và worker không được đổi branch. "
+                         f"Tạo branch của task trước (git -C {repo} switch -c feat/<slug>) hoặc thêm --worktree <slug>/<bước>.")
         where = f"Bạn làm trong {folder}."
     readable = root if root and os.path.realpath(root) != os.path.realpath(folder) else None
     if readable:

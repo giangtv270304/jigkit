@@ -28,6 +28,7 @@ Agent helper mặc định chỉ đọc và báo về bằng `hc send`. Pane m�
 | Các bước nằm ở các repo khác nhau (`Layout: multi-repo`) | Mỗi repo một agent, không có `--worktree` | Mỗi repo đã là một thư mục riêng, không agent nào giẫm lên agent khác |
 | Nhiều bước độc lập trong cùng một repo (`Layout: single-repo`) | Mỗi bước một worktree: `--worktree <branch>` | Hai agent ghi vào cùng một thư mục sẽ ghi đè nhau |
 | Các bước cùng repo nhưng nối tiếp nhau | Một agent, giao lần lượt bằng `hc send` | Worktree không giúp gì khi bước sau cần code của bước trước |
+| Repo ở branch mặc định (`main`/`master`), kể cả repo mới `git init` | Tạo branch của task trước (`git -C <repo> switch -c feat/<slug>`) rồi mở agent; hoặc dùng worktree. `dispatch.py` từ chối mở worker khi repo ở `main`/`master` | Hook `plan_gate` chặn worker ghi file ở branch mặc định, và worker không được đổi branch |
 | Repo đó đang bận: bản checkout chính không ở branch mặc định, có thay đổi chưa commit, hoặc `hc ls` có agent của task khác đang làm trong đó | Luôn dùng worktree, kể cả `Layout: multi-repo`: `--worktree <slug>/<repo> --base <branch mặc định>` | Bản checkout chính chỉ đứng trên một branch, hai task dùng chung sẽ đổi branch hoặc ghi đè file của nhau. `--base` vì HEAD lúc đó là branch của task kia |
 
 Kế hoạch mà hai bước song song cùng sửa một file thì đừng chia worktree: gộp thành một bước, hoặc hỏi người dùng. Worktree chỉ tránh ghi đè trong lúc làm, không tránh xung đột khi gộp.
