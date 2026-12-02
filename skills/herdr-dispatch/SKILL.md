@@ -65,7 +65,7 @@ Kế hoạch mà hai bước song song cùng sửa một file thì đừng chia 
 - `hc read <terminal> --lines 80`: xem màn hình của một agent.
 - `hc send <terminal> "..."`: gửi việc tiếp hoặc trả lời.
 - `hc interrupt <terminal>`: dừng lượt hiện tại của agent.
-- `dispatch.py <repo> review-<slug> "<TASK.md>, branch <b>, commit gốc <sha>" --template reviewer`: một phiên review chỉ đọc, tự review theo `~/.claude/agents/reviewer.md`. Task high-risk mở thêm `security-<slug>` cùng template, câu giao việc có chữ `security`, để pane đó theo `security-reviewer.md`. Luật review chỉ có một nguồn là `~/.claude/agents/`.
+- `dispatch.py <repo> review-<slug> "<TASK.md>, branch <b>, commit gốc <sha>" --template reviewer`: một phiên review chỉ đọc, tự review theo `~/.claude/agents/reviewer.md`. Agent review thêm (`security-reviewer` cho high-risk, `data-reviewer`, `ops-reviewer` theo tag `data`, `ops`) mỗi cái một pane `<lens>-<slug>` cùng template, câu giao việc có `lens: <tên agent>`, để pane đó theo đúng file agent. Luật review chỉ có một nguồn là `~/.claude/agents/`.
 - `git -C <repo> worktree list`: các worktree đang có.
 
 Agent trong tab do người dùng đóng thì coi như bước đó dừng. Ghi vào TASK.md và hỏi người dùng.
