@@ -1,25 +1,33 @@
 #!/usr/bin/env python3
 """Stop / SubagentStop hook: a code role (DEVKIT_ROLE worker|developer, or subagent developer|tester) may not stop
-while build, vet or tests of the packages it changed are failing. Go: go build/vet/test per changed package.
-Node: package.json scripts type-check/test when .ts files changed. A tester only gets build/vet/type-check: its new
-tests are meant to fail before the code exists. A report that starts with NEEDS_REPLAN or BLOCKED is let through,
-because the step stops on purpose. Anything it cannot decide, it allows.
+while its diff from the base commit has comments rules/comments.md does not allow, or while build, vet or tests of
+the packages it changed are failing. The base is DEVKIT_BASE (set by herdr-dispatch), else the merge-base with the
+default branch, so committed work is checked too, and edits made through Bash or python are caught like Edit.
+Go: go build/vet/test per changed package. Node: package.json scripts type-check/test when .ts files changed.
+A tester only gets build/vet/type-check: its new tests are meant to fail before the code exists. A report that starts
+with NEEDS_REPLAN or BLOCKED is let through, because the step stops on purpose. A comment line copied verbatim into
+the final report is let through: the agent kept it on purpose and the lead sees it. After MAX_BLOCKS blocks in a row it
+allows with a warning, so a broken toolchain cannot loop forever. Anything it cannot decide, it allows.
 Env: DEVKIT_VERIFY=0 disables; DEVKIT_VERIFY_TIMEOUT seconds (default 240) after which it allows with a warning."""
 import json
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import commentlib  # noqa: E402
 import tasklib  # noqa: E402
 
 ROLES = {"worker", "developer"}
 AGENTS = {"developer", "tester"}
 TAIL = 20
 STOP_ON_PURPOSE = ("NEEDS_REPLAN", "BLOCKED")
+MAX_BLOCKS = 3
+DEFAULT_BRANCHES = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
 
 
 class Timeout(Exception):
@@ -31,13 +39,93 @@ def git(cwd, *args):
     return r.stdout if r.returncode == 0 else ""
 
 
+def base_commit(top):
+    env = os.environ.get("DEVKIT_BASE", "").strip()
+    if env and git(top, "rev-parse", "--verify", "--quiet", env + "^{commit}").strip():
+        return env
+    for ref in DEFAULT_BRANCHES:
+        mb = git(top, "merge-base", "HEAD", ref).strip()
+        if mb:
+            return mb
+    return "HEAD"
+
+
 def changed_files(cwd):
     top = git(cwd, "rev-parse", "--show-toplevel").strip()
     if not top:
-        return None, []
-    names = set(git(top, "diff", "--name-only", "HEAD").split("\n"))
+        return None, None, []
+    base = base_commit(top)
+    names = set(git(top, "diff", "--name-only", base).split("\n"))
     names |= set(git(top, "ls-files", "--others", "--exclude-standard").split("\n"))
-    return top, sorted(n for n in names if n and os.path.exists(os.path.join(top, n)))
+    return top, base, sorted(n for n in names if n and os.path.exists(os.path.join(top, n)))
+
+
+def added_lines(top, base, files):
+    """{file: set of 0-based line numbers added since base}; None means the whole file is new."""
+    out = {f: None for f in git(top, "ls-files", "--others", "--exclude-standard", "--", *files).split("\n") if f}
+    cur = None
+    for line in git(top, "diff", "-U0", "--no-color", "--no-ext-diff", base, "--", *files).split("\n"):
+        if line.startswith("+++ "):
+            cur = line[6:] if line.startswith("+++ b/") else None
+            if cur:
+                out.setdefault(cur, set())
+        elif line.startswith("@@") and cur:
+            m = line.split("+", 1)[1].split(" ", 1)[0].split(",")
+            start, count = int(m[0]), int(m[1]) if len(m) > 1 else 1
+            out[cur].update(range(start - 1, start - 1 + count))
+    return out
+
+
+def comment_findings(top, base, files, report):
+    files = [f for f in files if commentlib.checked(f)]
+    if not files:
+        return []
+    kept = {ln.strip() for ln in report.split("\n")}
+    found = []
+    for f, added in sorted(added_lines(top, base, files).items()):
+        if f not in files:
+            continue
+        try:
+            with open(os.path.join(top, f), encoding="utf-8", errors="replace") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            continue
+        docs_go, docs_js = commentlib.docs_flags(os.path.join(top, f), top)
+        is_new = (lambda k: True) if added is None else (lambda k, a=added: k in a)
+        for k, text in commentlib.flag(lines, is_new, f, docs_go, docs_js):
+            if text not in kept and not any(text in ln for ln in kept):
+                found.append(f"{f}:{k + 1}: {text}")
+    return found
+
+
+def state_path(data):
+    sid = "".join(c for c in str(data.get("session_id") or "none") if c.isalnum() or c in "-_")
+    agent = "".join(c for c in str(data.get("agent_id") or "") if c.isalnum() or c in "-_")
+    return os.path.join(tempfile.gettempdir(), f"devkit-verify-{sid}{'-' + agent if agent else ''}")
+
+
+def blocks_so_far(data):
+    path = state_path(data)
+    if not data.get("stop_hook_active"):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return 0
+    try:
+        with open(path) as fh:
+            return int(fh.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def block(data, count, reason):
+    try:
+        with open(state_path(data), "w") as fh:
+            fh.write(str(count + 1))
+    except OSError:
+        pass
+    print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
 
 
 def run_limited(cmd, cwd, deadline):
@@ -92,8 +180,8 @@ def last_text(data):
     return ""
 
 
-def stops_on_purpose(data):
-    first = last_text(data).lstrip().lstrip("`*#> ").upper()
+def stops_on_purpose(text):
+    first = text.lstrip().lstrip("`*#> ").upper()
     return first.startswith(STOP_ON_PURPOSE)
 
 
@@ -144,14 +232,28 @@ def node_checks(top, files, with_tests=True):
 
 def main():
     data = json.load(sys.stdin)
-    if data.get("stop_hook_active") or os.environ.get("DEVKIT_VERIFY") == "0":
+    if os.environ.get("DEVKIT_VERIFY") == "0":
         return
     if os.environ.get("DEVKIT_ROLE") not in ROLES and data.get("agent_type") not in AGENTS:
         return
-    if stops_on_purpose(data):
+    count = blocks_so_far(data)
+    if count >= MAX_BLOCKS:
+        print(f"verify_before_stop: đã chặn {count} lần liên tiếp, cho dừng. Báo người dùng phần còn đỏ.",
+              file=sys.stderr)
         return
-    top, files = changed_files(data.get("cwd") or os.getcwd())
+    report = last_text(data)
+    if stops_on_purpose(report):
+        return
+    top, base, files = changed_files(data.get("cwd") or os.getcwd())
     if not files:
+        return
+    comments = comment_findings(top, base, files, report)
+    if comments:
+        shown = "\n".join(comments[:20]) + (f"\n... và {len(comments) - 20} dòng nữa" if len(comments) > 20 else "")
+        block(data, count, f"Diff từ {base[:12]} còn {len(comments)} dòng comment mới mà {commentlib.RULE} không cho "
+                           f"(ghi bằng Edit, Bash hay python đều tính):\n{shown}\nXoá chúng; lý do đưa vào commit, PR "
+                           f"hoặc TASK.md. Dòng nào thật sự qua phép thử của rule thì chép nguyên dòng vào báo cáo "
+                           f"cuối kèm lý do, hook sẽ cho qua.")
         return
     with_tests = data.get("agent_type") != "tester"
     checks = go_checks(top, files, with_tests) + node_checks(top, files, with_tests)
@@ -167,9 +269,7 @@ def main():
             return
         if code != 0:
             tail = "\n".join(out.rstrip().split("\n")[-TAIL:])
-            print(json.dumps({"decision": "block", "reason":
-                              f"`{label}` fail (exit {code}). Sửa rồi mới báo xong. {TAIL} dòng cuối:\n{tail}"},
-                             ensure_ascii=False))
+            block(data, count, f"`{label}` fail (exit {code}). Sửa rồi mới báo xong. {TAIL} dòng cuối:\n{tail}")
             return
 
 

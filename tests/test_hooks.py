@@ -1,5 +1,4 @@
 import json
-import shutil
 import unittest
 
 from support import REPO, TempDirCase, run
@@ -33,7 +32,6 @@ class IsGeneratedTest(unittest.TestCase):
             self.assertFalse(self.is_generated(path), path)
 
 
-@unittest.skipUnless(shutil.which("jq"), "jq not installed")
 class CommentGuardTest(TempDirCase):
     def guard(self, tool_input, tool="Edit", response=None):
         payload = {"tool_name": tool, "tool_input": tool_input}
@@ -58,13 +56,43 @@ class CommentGuardTest(TempDirCase):
             out = self.edit("/r/a.go", "", f"{line}\nx := 1")
             self.assertEqual(out.returncode, 0, line)
 
-    def test_doc_comment_on_exported_declaration_is_allowed(self):
-        cases = [("/r/a.go", "// CreateWidget stores a widget.\nfunc (s *Service) CreateWidget() {}"),
-                 ("/r/a.go", "// Widget is a thing.\ntype Widget struct{}"),
-                 ("/r/a.ts", "/**\n * Lists widgets.\n */\nexport function list() {}")]
-        for path, new in cases:
+    DOCS = [("a.go", "// CreateWidget stores a widget.\nfunc (s *Service) CreateWidget() {}"),
+            ("a.go", "// Widget is a thing.\ntype Widget struct{}"),
+            ("a.ts", "/**\n * Lists widgets.\n */\nexport function list() {}")]
+
+    def test_doc_comment_on_exported_declaration_is_blocked_without_linter(self):
+        for name, new in self.DOCS:
             with self.subTest(new=new):
-                self.assertEqual(self.edit(path, "", new).returncode, 0)
+                self.assertEqual(self.edit(str(self.tmp / "svc" / name), "", new).returncode, 2)
+
+    def test_doc_comment_allowed_when_linter_demands_it(self):
+        configs = {
+            ".golangci.yml": "linters:\n  enable:\n    - godot\n",
+            "eslint.config.js": "export default [{rules: {'jsdoc/require-jsdoc': 'error'}}]\n",
+        }
+        for cfg, text in configs.items():
+            (self.tmp / cfg).write_text(text)
+        for name, new in self.DOCS:
+            with self.subTest(new=new):
+                out = self.edit(str(self.tmp / "svc" / name), "", new)
+                self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_golangci_variants(self):
+        go = str(self.tmp / "a.go")
+        new = "// Widget is a thing.\ntype Widget struct{}"
+        cases = [
+            ("linters:\n  enable:\n    - revive\n  disable:\n    - godot\n", 2),
+            ("linters:\n  default: all\n  disable:\n    - wsl\n", 0),
+            ("linters:\n  default: all\n  disable:\n    - godot\n    - godoclint\n    - revive\n", 2),
+            ("linters:\n  enable:\n    - revive\nlinters-settings:\n  revive:\n    rules:\n"
+             "      - name: exported\n      - name: var-naming\n", 0),
+            ("linters:\n  enable:\n    - revive\nlinters-settings:\n  revive:\n    rules:\n"
+             "      - name: exported\n        disabled: true\n", 2),
+        ]
+        for text, code in cases:
+            with self.subTest(cfg=text):
+                (self.tmp / ".golangci.yml").write_text(text)
+                self.assertEqual(self.edit(go, "", new).returncode, code)
 
     def test_comment_on_unexported_or_inside_body_is_blocked(self):
         for new in ("// helper\nfunc helper() {}", "// loop over\nfor _, x := range xs {}", "// note\n\nfunc A() {}"):

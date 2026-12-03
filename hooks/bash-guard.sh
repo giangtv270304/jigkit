@@ -220,6 +220,68 @@ check_env_read() {
   return 0
 }
 
+is_source() {
+  case "$1" in
+    *.go | *.ts | *.tsx | *.js | *.jsx | *.sql) ;;
+    *) return 1 ;;
+  esac
+  local tmpd="${TMPDIR%/}"
+  case "/${1#/}" in
+    /tmp/* | /private/tmp/* | '/$TMPDIR'/* | '/${TMPDIR}'/*) return 1 ;;
+    */node_modules/* | */dist/* | */mocks/* | *.generated.* | *_gen.go | *.pb.go | *.gen.ts | *.d.ts) return 1 ;;
+  esac
+  if [ -n "$tmpd" ]; then
+    case "$1" in "$tmpd"/*) return 1 ;; esac
+  fi
+  return 0
+}
+
+SRC_MSG="bypasses the comment and format hooks. Use Edit or Write for source files; a generator (go run gen.go > out.go, sqlc, gofmt -w) is fine."
+
+# Hand-written source goes through Edit/Write so comment-guard and the formatter run on it.
+check_source_write() {
+  local name="$1" heredoc=0 a prev="" target=""
+  shift
+  for a in "$@"; do
+    case "$a" in '<<'*) heredoc=1 ;; esac
+  done
+  for a in "$@"; do
+    target=""
+    case "$prev" in '>' | '>>' | '1>' | '1>>' | '>|') target="$a" ;; esac
+    if [ -z "$target" ]; then
+      case "$a" in
+        '>>'?* ) target="${a#>>}" ;;
+        '1>>'?* ) target="${a#1>>}" ;;
+        '>|'?* ) target="${a#>|}" ;;
+        '>'?* ) target="${a#>}" ;;
+        '1>'?* ) target="${a#1>}" ;;
+      esac
+    fi
+    prev="$a"
+    [ -n "$target" ] && is_source "$target" || continue
+    case "$name" in
+      cat | echo | printf) block "$name > '$target' $SRC_MSG" ;;
+    esac
+    [ "$heredoc" = 1 ] && block "heredoc into '$target' $SRC_MSG"
+  done
+  if [ "$name" = tee ]; then
+    for a in "$@"; do
+      case "$a" in -*) continue ;; esac
+      is_source "$a" && block "tee '$a' $SRC_MSG"
+    done
+  fi
+  return 0
+}
+
+SCRIPT_WRITE='(open\([^)]*\.(go|tsx?|jsx?|sql)["'"'"'][[:space:]]*,[[:space:]]*["'"'"'][wax]|\.(go|tsx?|jsx?|sql)["'"'"'][[:space:]]*\)[[:space:]]*\.(write_text|open\([[:space:]]*["'"'"'][wax])|(writeFileSync|appendFileSync|writeFile)\([[:space:]]*["'"'"'][^"'"'"']*\.(go|tsx?|jsx?|sql)["'"'"'])'
+check_script_write() {
+  local hit
+  hit=$(printf '%s' "$cmd" | grep -Eo "$SCRIPT_WRITE" | head -n 1)
+  [ -n "$hit" ] || return 0
+  printf '%s' "$hit" | grep -Eq '(/tmp/|\$TMPDIR|/node_modules/|_gen\.go|\.pb\.go)' && return 0
+  block "$1 writing a source file ($hit) $SRC_MSG"
+}
+
 for seg in ${SEGS[@]+"${SEGS[@]}"}; do
   IFS="$US" read -ra w <<<"$seg"
   k=0
@@ -237,6 +299,10 @@ for seg in ${SEGS[@]+"${SEGS[@]}"}; do
   name="${w[$k]##*/}"
   [ -n "$name" ] || name="${w[$k]}"
   args=("${w[@]:$((k + 1))}")
+  check_source_write "$name" ${args[@]+"${args[@]}"}
+  case "$name" in
+    python | python3 | python3.* | node | perl | ruby) check_script_write "$name" ;;
+  esac
   case "$name" in
     git) check_git ${args[@]+"${args[@]}"} ;;
     rm) check_rm ${args[@]+"${args[@]}"} ;;

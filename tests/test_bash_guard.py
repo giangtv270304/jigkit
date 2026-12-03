@@ -47,6 +47,17 @@ BLOCKED = [
     "git branch -D feat/x",
     "git branch --delete --force feat/x",
     "git stash clear",
+    "cat > internal/repo/user.go <<'EOF'\npackage repo\nEOF",
+    "cat >> cmd/server/main.go <<EOF\n// note\nEOF",
+    "cat <<EOF > src/a.ts\nexport const a = 1\nEOF",
+    "echo '// hi' >> a.go",
+    "printf 'x' >a.tsx",
+    "echo x | tee db/q.sql",
+    "echo x | tee -a web/a.js",
+    "python3 - <<'EOF'\nopen('svc/a.go', 'w').write(s)\nEOF",
+    "python3 -c \"open('svc/a.go','a').write('x')\"",
+    "python3 - <<'EOF'\nfrom pathlib import Path\nPath('svc/a.go').write_text(s)\nEOF",
+    "node -e \"require('fs').writeFileSync('src/a.ts', s)\"",
 ]
 
 ALLOWED = [
@@ -85,6 +96,18 @@ ALLOWED = [
     "git branch -d feat/x",
     "git stash push -u -m wip",
     "git stash drop stash@{0}",
+    "go run ./gen > internal/gen/out.go",
+    "gofmt -w internal/repo/user.go",
+    "sqlc generate > /dev/null",
+    "cat > /tmp/x.go <<EOF\npackage x\nEOF",
+    "cat > notes.md <<EOF\n# hi\nEOF",
+    "echo hi > out.txt",
+    "go test ./... 2>&1 | tee /tmp/test.log",
+    "python3 - <<'EOF'\nprint(open('svc/a.go').read())\nEOF",
+    "python3 gen.py > svc/models.go",
+    "cat mocks/a.go",
+    "cat > mocks/user_mock.go <<EOF\nEOF",
+    'git commit -m "$(cat <<\'EOF\'\nfix(a): write open(a.go, w)\nEOF\n)"',
 ]
 
 

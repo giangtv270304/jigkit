@@ -34,12 +34,13 @@ class VerifyBeforeStopTest(TempDirCase):
         p.write_text(text)
 
     def hook(self, role="worker", agent_type=None, active=False, last=None, **env):
-        data = {"cwd": str(self.repo), "stop_hook_active": active}
+        data = {"cwd": str(self.repo), "stop_hook_active": active, "session_id": "s1"}
         if last is not None:
             data["last_assistant_message"] = last
         if agent_type:
             data["agent_type"] = agent_type
-        full = {"DEVKIT_ROLE": role, "PATH": f"{self.bin}:{os.environ['PATH']}", "DEVKIT_VERIFY": ""}
+        full = {"DEVKIT_ROLE": role, "PATH": f"{self.bin}:{os.environ['PATH']}", "DEVKIT_VERIFY": "",
+                "DEVKIT_BASE": "", "TMPDIR": str(self.tmp)}
         full.update(env)
         return run([sys.executable, str(HOOK)], env=full, input=json.dumps(data))
 
@@ -104,9 +105,15 @@ class VerifyBeforeStopTest(TempDirCase):
         self.assertIn("block", self.hook(role="developer").stdout)
 
     # 2
-    def test_allows_when_stop_hook_active(self):
+    def test_blocks_again_while_active_then_gives_up_after_three(self):
         self.failing_go()
-        self.assertEqual(self.hook(active=True).stdout, "")
+        self.assertIn("block", self.hook().stdout)
+        self.assertIn("block", self.hook(active=True).stdout)
+        self.assertIn("block", self.hook(active=True).stdout)
+        r = self.hook(active=True)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("3 lần", r.stderr)
+        self.assertIn("block", self.hook().stdout)
 
     def test_allows_when_nothing_changed(self):
         self.fake("go", "exit 1")
@@ -186,3 +193,77 @@ class VerifyBeforeStopTest(TempDirCase):
         self.write("svc/tên.go")
         self.git("add", "svc/tên.go")
         self.assertIn("go build ./svc", json.loads(self.hook().stdout)["reason"])
+
+
+    # 5 comments in the diff from the base commit
+    def feature_branch(self):
+        self.git("branch", "-M", "main")
+        self.git("checkout", "-q", "-b", "feat")
+        self.fake("go", "exit 0")
+
+    def commit_all(self):
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+
+    def test_comment_written_outside_edit_and_committed_blocks(self):
+        self.feature_branch()
+        self.write("svc/a.go", "package svc\n\n// GetUser loads a user\nfunc GetUser() {}\n\nfunc b() {\n\t// loop\n}\n")
+        self.commit_all()
+        out = json.loads(self.hook().stdout)
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("svc/a.go:3: // GetUser loads a user", out["reason"])
+        self.assertIn("svc/a.go:7: // loop", out["reason"])
+
+    def test_only_lines_added_since_base_count(self):
+        self.write("svc/a.go", "package svc\n\n// old note\nfunc a() {}\n")
+        self.commit_all()
+        self.feature_branch()
+        self.write("svc/a.go", "package svc\n\n// old note\nfunc a() {}\n\nfunc b() {}\n")
+        self.assertEqual(self.hook().stdout, "")
+        self.write("svc/a.go", "package svc\n\n// old note\nfunc a() {}\n\n// new note\nfunc b() {}\n")
+        reason = json.loads(self.hook().stdout)["reason"]
+        self.assertIn("svc/a.go:6: // new note", reason)
+        self.assertNotIn("old note", reason)
+
+    def test_devkit_base_narrows_to_this_step(self):
+        self.feature_branch()
+        self.write("svc/a.go", "package svc\n\n// earlier step\nfunc a() {}\n")
+        self.commit_all()
+        step_base = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True,
+                                   text=True).stdout.strip()
+        self.write("svc/b.go", "package svc\n\nfunc b() {}\n")
+        self.assertIn("earlier step", self.hook().stdout)
+        self.assertEqual(self.hook(DEVKIT_BASE=step_base).stdout, "")
+
+    def test_directives_generated_and_linter_docs_pass(self):
+        self.feature_branch()
+        self.write(".golangci.yml", "linters:\n  enable:\n    - godot\n")
+        self.write("svc/a.go", "package svc\n\n//go:generate x\n// GetUser loads a user.\nfunc GetUser() {}\n")
+        self.write("svc/a.pb.go", "package svc\n// generated\n")
+        self.write("q/a.sql", "-- name: GetUser :one\nSELECT 1;\n")
+        self.assertEqual(self.hook().stdout, "")
+
+    def test_comment_copied_into_report_is_kept(self):
+        self.feature_branch()
+        self.write("svc/a.go", "package svc\n\nfunc a() {\n\t// The provider signs the raw body.\n}\n")
+        self.assertIn("block", self.hook(last="DONE: step 1").stdout)
+        last = "DONE: step 1\nComment giữ lại: `// The provider signs the raw body.` vì quirk của provider"
+        self.assertEqual(self.hook(last=last).stdout, "")
+
+    def test_comment_check_runs_before_build(self):
+        self.feature_branch()
+        self.fake("go", "exit 1")
+        self.write("svc/a.go", "package svc\n// x\n")
+        self.assertIn("comment", json.loads(self.hook().stdout)["reason"])
+
+    def test_committed_go_change_still_builds(self):
+        self.feature_branch()
+        self.fake("go", "echo red; exit 1")
+        self.write("svc/a.go", "package svc\n")
+        self.commit_all()
+        self.assertIn("go build ./svc", json.loads(self.hook().stdout)["reason"])
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()

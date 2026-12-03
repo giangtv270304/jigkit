@@ -84,6 +84,14 @@ def worktrees_root():
     return os.path.expanduser(configured or "~/.herdr/worktrees")
 
 
+def base_commit(main, branch, base, created):
+    """The commit the step starts from; verify_before_stop checks the agent's diff from it (DEVKIT_BASE)."""
+    if created:
+        return git(main, "rev-parse", f"{base}^{{commit}}")
+    out = subprocess.run(["git", "-C", main, "merge-base", branch, base], capture_output=True, text=True, timeout=60)
+    return out.stdout.strip() if out.returncode == 0 else git(main, "rev-parse", branch)
+
+
 def ensure_worktree(main, branch, base):
     for block in git(main, "worktree", "list", "--porcelain").split("\n\n"):
         lines = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
@@ -143,12 +151,16 @@ def main():
     created = False
     if a.worktree:
         main_repo = git(repo, "rev-parse", "--show-toplevel")
-        folder, created = ensure_worktree(main_repo, a.worktree, a.base)
+        base = git(main_repo, "rev-parse", f"{a.base}^{{commit}}")
+        folder, created = ensure_worktree(main_repo, a.worktree, base)
+        base = base_commit(main_repo, a.worktree, base, created)
         where = (f"Bạn làm trong git worktree {folder}, branch {a.worktree}. "
                  f"Repo chính ở {main_repo}: chỉ đọc (TASK.md, tài liệu), không sửa, không đổi branch của nó. "
                  f"Các bước khác có thể đang chạy song song ở worktree khác.")
     else:
         folder = repo
+        top = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=60)
+        base = top.stdout.strip() if top.returncode == 0 else ""
         where = f"Bạn làm trong {folder}."
     readable = root if root and os.path.realpath(root) != os.path.realpath(folder) else None
     if readable:
@@ -161,7 +173,7 @@ def main():
             "name": a.name,
             "space": space,
             "folder": folder,
-            "argv": ["env", f"DEVKIT_ROLE={a.template}", "claude", *add_dir, "--"],
+            "argv": ["env", f"DEVKIT_ROLE={a.template}", f"DEVKIT_BASE={base}", "claude", *add_dir, "--"],
             "task": task,
             "focus": a.focus,
         }
@@ -169,16 +181,16 @@ def main():
     else:
         if not split_pane:
             sys.exit(f"could not find the pane of terminal {lead}")
-        script = 'cd "$1" && export DEVKIT_ROLE="$2" && shift 2 && exec claude "$@"'
+        script = 'cd "$1" && export DEVKIT_ROLE="$2" DEVKIT_BASE="$3" && shift 3 && exec claude "$@"'
         req = {
             "direction": place,
             "pane": split_pane,
-            "argv": ["sh", "-c", script, "sh", folder, a.template, *add_dir, "--", task],
+            "argv": ["sh", "-c", script, "sh", folder, a.template, base, *add_dir, "--", task],
         }
         res = herdr("do", "pane.split", json.dumps(req, ensure_ascii=False))
     print(json.dumps({"place": place, "terminal": res.get("terminal"), "pane": res.get("pane"),
                       "tab": res.get("tab"), "folder": folder, "worktree": bool(a.worktree),
-                      "new_worktree": created, "name": a.name}, ensure_ascii=False))
+                      "new_worktree": created, "base": base, "name": a.name}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
