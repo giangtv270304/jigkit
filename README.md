@@ -91,6 +91,7 @@ Every step writes to the same `TASK.md`. Agents report `DONE`, `DONE_WITH_CONCER
 | `bash-guard.sh` | force push, `reset --hard`, `clean -fd`, `branch -D`, unsafe `rm -rf`, real `.env` reads, writing `.go/.ts/.js/.sql` by heredoc, `>`, `tee` or a python/node one-liner |
 | `plan_gate.py` | code agents editing files the plan does not list, or editing on `main` |
 | `verify_before_stop.py` | code agents stopping while their diff from the base commit has banned comments, or `go build/vet/test` or Node `type-check`/`test` fail |
+| `evidence_gate.py` | the lead stopping at Phase review/ship/done while a checked code step has no fresh PASS from `skills/work/verify_step.py` |
 | `comment-guard.sh` | new code comments that break `rules/comments.md` (doc comments only where the repo's linter demands them) |
 | `herdr_agent_gate.py` | hidden subagents inside Herdr (work runs in visible panes) |
 | `.githooks/`, `git-local/` | secrets, IPs, denylisted names, AI files and bad commit messages reaching git |

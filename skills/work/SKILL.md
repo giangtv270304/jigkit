@@ -103,7 +103,7 @@ Chỉ chạy song song các bước khi Kế hoạch nói chúng độc lập v�
 
 ## 5. Kiểm tra
 
-Bạn tự kiểm tra, không tin báo cáo của agent: chạy bộ kiểm tra của mỗi repo đã sửa, mỗi lời khẳng định cần đúng một loại bằng chứng vừa chạy xong, rồi lấy bằng chứng chạy thật (API, giao diện, biến bật/tắt). Không chạy được thì ghi rõ, không bịa. Ghi mỗi kết quả một dòng vào "Quyết định và bằng chứng"; có gì fail thì gửi lại developer kèm output lỗi. Bảng bằng chứng và chi tiết: `reference/verification.md`.
+Bạn tự kiểm tra, không tin báo cáo của agent. Mỗi bước code đã `[x]`: `python3 ${CLAUDE_SKILL_DIR}/verify_step.py <TASK.md> <bước> <thư mục repo hoặc worktree> --base <commit gốc> --write`; hook `evidence_gate` chặn bạn dừng ở Phase `review`, `ship`, `done` khi thiếu dòng PASS hoặc diff đã đổi sau lần kiểm. Rồi chạy bộ kiểm tra của mỗi repo đã sửa, mỗi lời khẳng định cần đúng một loại bằng chứng vừa chạy xong, rồi lấy bằng chứng chạy thật (API, giao diện, biến bật/tắt). Không chạy được thì ghi rõ, không bịa. Ghi mỗi kết quả một dòng vào "Quyết định và bằng chứng"; có gì fail thì gửi lại developer kèm output lỗi. Bảng bằng chứng và chi tiết: `reference/verification.md`.
 
 ## 6. Review
 Giao cho `reviewer`: đường dẫn TASK.md, các repo, branch và commit gốc. Giao thêm cùng lúc, cùng thông tin: `security-reviewer` khi task high-risk, `data-reviewer` khi `Loại:` có `data`, `ops-reviewer` khi `Loại:` có `ops`. Không đưa cho reviewer báo cáo của developer hay tóm tắt của bạn.

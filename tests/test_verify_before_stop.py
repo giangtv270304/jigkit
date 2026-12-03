@@ -40,8 +40,8 @@ class VerifyBeforeStopTest(TempDirCase):
             data["last_assistant_message"] = last
         if agent_type:
             data["agent_type"] = agent_type
-        full = {"DEVKIT_ROLE": role, "PATH": f"{self.bin}:{os.environ['PATH']}", "DEVKIT_VERIFY": "",
-                "DEVKIT_BASE": "", "TMPDIR": str(self.tmp)}
+        full = {"DEVKIT_ROLE": role, "PATH": f"{self.bin}:/usr/bin:/bin", "DEVKIT_VERIFY": "",
+                "DEVKIT_BASE": "", "TMPDIR": str(self.tmp), "HOME": str(self.tmp), "GOPATH": ""}
         full.update(env)
         return run([sys.executable, str(HOOK)], env=full, input=json.dumps(data))
 
@@ -97,7 +97,7 @@ class VerifyBeforeStopTest(TempDirCase):
         tr = self.tmp / "t.jsonl"
         tr.write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "BLOCKED: x"}]}}) + "\n")
         data = {"cwd": str(self.repo), "transcript_path": str(tr)}
-        env = {"DEVKIT_ROLE": "worker", "PATH": f"{self.bin}:{os.environ['PATH']}", "DEVKIT_VERIFY": ""}
+        env = {"DEVKIT_ROLE": "worker", "PATH": f"{self.bin}:/usr/bin:/bin", "DEVKIT_VERIFY": ""}
         r = run([sys.executable, str(HOOK)], env=env, input=json.dumps(data))
         self.assertEqual(r.stdout, "")
 
@@ -167,14 +167,19 @@ class VerifyBeforeStopTest(TempDirCase):
         self.assertEqual(self.hook().stdout, "")
 
     # 4
-    def test_timeout_allows_with_warning(self):
+    def test_timeout_blocks_once_with_command_then_skips_slow_checks(self):
         self.fake("go", "sleep 30")
         self.write("svc/a.go")
         start = time.monotonic()
-        r = self.hook(DEVKIT_VERIFY_TIMEOUT="1")
+        out = json.loads(self.hook(DEVKIT_VERIFY_TIMEOUT="1").stdout)
         self.assertLess(time.monotonic() - start, 10)
+        self.assertIn("hc run --bg --name verify go build ./svc", out["reason"])
+        start = time.monotonic()
+        r = self.hook(active=True, DEVKIT_VERIFY_TIMEOUT="1")
+        self.assertLess(time.monotonic() - start, 1)
         self.assertEqual(r.stdout, "")
-        self.assertIn("bỏ qua kiểm tra", r.stderr)
+        self.assertIn("verify_step", r.stderr)
+        self.assertIn("hc run", self.hook(DEVKIT_VERIFY_TIMEOUT="1").stdout)
 
     def test_go_runs_per_module_in_nearest_go_mod_dir(self):
         self.fake("go", 'echo "$(basename $PWD): $@" >> "$GOLOG"; exit 0')
@@ -187,6 +192,13 @@ class VerifyBeforeStopTest(TempDirCase):
         lines = log.read_text().split("\n")
         self.assertEqual(lines[:3], ["a: build ./x", "a: vet ./x", "a: test ./x"])
         self.assertEqual(lines[3:6], ["b: build .", "b: vet .", "b: test ."])
+
+    def test_go_file_at_repo_root_is_checked(self):
+        self.fake("go", 'echo "$@" >> "$GOLOG"; exit 1')
+        self.write("go.mod", "module x\n")
+        self.write("main.go", "package main\n")
+        log = self.tmp / "go.log"
+        self.assertIn("go build .", json.loads(self.hook(GOLOG=str(log)).stdout)["reason"])
 
     def test_non_ascii_file_name_is_not_dropped(self):
         self.failing_go()
@@ -299,12 +311,17 @@ class VerifyBeforeStopTest(TempDirCase):
                               text=True).stdout.strip()
         self.write("go.mod", "module x\n")
         self.write("svc/a.go", "package svc\n")
-        self.fake("golangci-lint", 'echo "$@" >> "$LINTLOG"; echo "svc/a.go:1: errcheck"; exit 1')
+        self.fake("golangci-lint", '[ "$1" = --version ] && { echo "golangci-lint has version 2.12.2 built"; exit 0; }; '
+                                   'echo "$@" >> "$LINTLOG"; echo "svc/a.go:1: errcheck"; exit 1')
         log = self.tmp / "lint.log"
         self.assertEqual(self.hook(LINTLOG=str(log)).stdout, "")
+        self.write(".golangci.yml", "linters:\n  enable: [errcheck]\n")
+        r = self.hook(LINTLOG=str(log))
+        self.assertEqual(r.stdout, "")
+        self.assertIn("không có golangci-lint v1", r.stderr)
         self.write(".golangci.yml", "version: \"2\"\n")
         reason = json.loads(self.hook(LINTLOG=str(log)).stdout)["reason"]
-        self.assertIn("golangci-lint run", reason)
+        self.assertIn("golangci-lint v2 run", reason)
         self.assertIn("errcheck", reason)
         self.assertIn(f"run --new-from-rev={base} ./svc", log.read_text())
 

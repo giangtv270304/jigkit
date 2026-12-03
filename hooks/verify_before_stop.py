@@ -10,11 +10,11 @@ A tester only gets build/vet/type-check: its new tests are meant to fail before 
 with NEEDS_REPLAN or BLOCKED is let through, because the step stops on purpose. A comment line copied verbatim into
 the final report is let through: the agent kept it on purpose and the lead sees it. After MAX_BLOCKS blocks in a row it
 allows with a warning, so a broken toolchain cannot loop forever. Anything it cannot decide, it allows.
-Env: DEVKIT_VERIFY=0 disables; DEVKIT_VERIFY_TIMEOUT seconds (default 240) after which it allows with a warning."""
+Env: DEVKIT_VERIFY=0 disables; DEVKIT_VERIFY_TIMEOUT seconds (default 240): past it, the first stop is blocked with
+the command to run in the background, and the next stop skips the slow checks."""
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -151,13 +151,26 @@ def state_path(data):
     return os.path.join(tempfile.gettempdir(), f"devkit-verify-{sid}{'-' + agent if agent else ''}")
 
 
+def mark_slow(data):
+    try:
+        with open(state_path(data) + "-slow", "w") as fh:
+            fh.write("1")
+    except OSError:
+        pass
+
+
+def slow(data):
+    return data.get("stop_hook_active") and os.path.exists(state_path(data) + "-slow")
+
+
 def blocks_so_far(data):
     path = state_path(data)
     if not data.get("stop_hook_active"):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        for p in (path, path + "-slow"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
         return 0
     try:
         with open(path) as fh:
@@ -238,7 +251,7 @@ def go_checks(top, files, with_tests=True):
         if f.endswith(".go"):
             d = os.path.dirname(f)
             root = module_root(top, d)
-            modules.setdefault(root, set()).add(os.path.relpath(d, root or "."))
+            modules.setdefault(root, set()).add(os.path.relpath(d or ".", root or "."))
     checks = []
     for root in sorted(modules):
         pkgs = ["./" + d if d != "." else "." for d in sorted(modules[root])]
@@ -248,25 +261,60 @@ def go_checks(top, files, with_tests=True):
     return checks
 
 
+def lint_binaries():
+    seen, out = set(), []
+    dirs = os.environ.get("PATH", "").split(os.pathsep) + [os.path.expanduser("~/go/bin")]
+    gopath = os.environ.get("GOPATH")
+    if gopath:
+        dirs.append(os.path.join(gopath, "bin"))
+    for d in dirs:
+        p = os.path.join(d, "golangci-lint")
+        real = os.path.realpath(p)
+        if real not in seen and os.access(p, os.X_OK) and os.path.isfile(p):
+            seen.add(real)
+            out.append(p)
+    return out
+
+
+def lint_major(binary):
+    try:
+        out = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"version v?(\d+)\.", out)
+    return int(m.group(1)) if m else None
+
+
 def lint_checks(top, files, base):
-    """golangci-lint on changed packages, only issues new since base, when the module has a config and the binary."""
-    if not shutil.which("golangci-lint"):
-        return []
+    """golangci-lint on changed packages, only issues new since base, with the major version the config asks for
+    (`version: "2"` means v2, else v1, as skill go-service says). No matching binary: skipped with a note."""
     modules = {}
     for f in files:
         if f.endswith(".go"):
             d = os.path.dirname(f)
             root = module_root(top, d)
-            modules.setdefault(root, set()).add(os.path.relpath(d, root or "."))
-    checks = []
+            modules.setdefault(root, set()).add(os.path.relpath(d or ".", root or "."))
+    checks, binaries = [], None
     for root in sorted(modules):
         cwd = os.path.join(top, root)
-        if not any(os.path.exists(os.path.join(cwd, c)) for c in commentlib.GOLANGCI):
+        cfg = next((os.path.join(cwd, c) for c in commentlib.GOLANGCI if os.path.exists(os.path.join(cwd, c))), None)
+        if not cfg:
+            continue
+        try:
+            with open(cfg, encoding="utf-8", errors="replace") as fh:
+                want = 2 if re.search(r"""^version:\s*["']?2""", fh.read(), re.M) else 1
+        except OSError:
+            continue
+        if binaries is None:
+            binaries = [(b, lint_major(b)) for b in lint_binaries()]
+        binary = next((b for b, major in binaries if major == want), None)
+        if not binary:
+            print(f"verify_before_stop: không có golangci-lint v{want} cho {cfg}, bỏ qua lint", file=sys.stderr)
             continue
         pkgs = ["./" + d if d != "." else "." for d in sorted(modules[root])]
         where = f" (in {root})" if root else ""
-        checks.append((f"golangci-lint run --new-from-rev={base[:12]} {' '.join(pkgs)}{where}",
-                       ["golangci-lint", "run", f"--new-from-rev={base}", *pkgs], cwd))
+        checks.append((f"golangci-lint v{want} run --new-from-rev={base[:12]} {' '.join(pkgs)}{where}",
+                       [binary, "run", f"--new-from-rev={base}", *pkgs], cwd))
     return checks
 
 
@@ -335,13 +383,24 @@ def main():
         node_checks(top, files, with_tests)
     if not checks:
         return
+    if slow(data):
+        print("verify_before_stop: lần trước quá giờ, không chạy lại build/test; lead kiểm bằng verify_step.py",
+              file=sys.stderr)
+        return
     limit = float(os.environ.get("DEVKIT_VERIFY_TIMEOUT") or 240)
     deadline = time.monotonic() + limit
     for label, cmd, cwd in checks:
         try:
             code, out = run_limited(cmd, cwd, deadline)
         except Timeout:
-            print(f"verify_before_stop: quá {limit:g}s, bỏ qua kiểm tra (lệnh dở: {label})", file=sys.stderr)
+            if count == 0:
+                block(data, count, f"Kiểm tra quá {limit:g}s, chưa xong `{label}`. Chạy lệnh đó bằng "
+                                   f"`hc run --bg --name verify {' '.join(cmd)}` (thư mục {cwd}) rồi `hc wait verify`, "
+                                   "hoặc trực tiếp nếu ngoài Herdr, và ghi exit code vào báo cáo. "
+                                   "Lần dừng sau hook không chạy lại lệnh này.")
+                mark_slow(data)
+            else:
+                print(f"verify_before_stop: quá {limit:g}s, bỏ qua kiểm tra (lệnh dở: {label})", file=sys.stderr)
             return
         if code != 0:
             tail = "\n".join(out.rstrip().split("\n")[-TAIL:])
