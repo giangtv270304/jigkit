@@ -90,12 +90,11 @@ python3 ~/.claude/skills/herdr-dispatch/dispatch.py <repo> check-db "<task>" --t
 
 | Situation | Mode |
 |---|---|
-| Steps in different repos | One agent per repo, no worktree |
-| Independent steps in one repo | One worktree per step: `--worktree <branch>` |
-| Steps in one repo that depend on each other | One agent, next step via `hc send` |
-| Repo already busy (off default branch, dirty, or another agent in it) | Always a worktree: `--worktree <slug>/<repo> --base <default branch>` |
+| Default: one agent per repo, steps in a repo run one after another | Main checkout, no worktree; `skills/work/start_branch.py start <repo> <branch>` first (default branch, pull, new branch) |
+| Independent steps in one repo run in parallel | First step in the main checkout, each extra one a worktree: `--worktree <branch> --base <task branch>`; `.env`, `.env.local`, `secrets` (or `.worktreeinclude`) are symlinked in |
+| Main checkout has uncommitted tracked changes (`start_branch.py` exits 2) or another task's agent is in it | Stop and ask the user; a worktree only if they choose to keep the changes |
 
-The lead merges worktree branches in plan order and removes a worktree only after its branch is merged. Worktrees go to `worktrees.directory` in `~/.config/herdr-app/settings.json` (default `~/.herdr/worktrees`).
+After the PR is merged, `start_branch.py finish <repo>` returns to the default branch, pulls and deletes the merged branch. The lead merges worktree branches in plan order and removes a worktree only after its branch is merged. Worktrees go to `worktrees.directory` in `~/.config/herdr-app/settings.json` (default `~/.herdr/worktrees`).
 
 ## What Herdr is
 

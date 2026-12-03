@@ -25,21 +25,20 @@ Agent helper mặc định chỉ đọc và báo về bằng `hc send`. Pane m�
 
 | Trường hợp | Chế độ | Vì sao |
 |---|---|---|
-| Các bước nằm ở các repo khác nhau (`Layout: multi-repo`) | Mỗi repo một agent, không có `--worktree` | Mỗi repo đã là một thư mục riêng, không agent nào giẫm lên agent khác |
-| Nhiều bước độc lập trong cùng một repo (`Layout: single-repo`) | Mỗi bước một worktree: `--worktree <branch>` | Hai agent ghi vào cùng một thư mục sẽ ghi đè nhau |
-| Các bước cùng repo nhưng nối tiếp nhau | Một agent, giao lần lượt bằng `hc send` | Worktree không giúp gì khi bước sau cần code của bước trước |
-| Repo đó đang bận: bản checkout chính không ở branch mặc định, có thay đổi chưa commit, hoặc `hc ls` có agent của task khác đang làm trong đó | Luôn dùng worktree, kể cả `Layout: multi-repo`: `--worktree <slug>/<repo> --base <branch mặc định>` | Bản checkout chính chỉ đứng trên một branch, hai task dùng chung sẽ đổi branch hoặc ghi đè file của nhau. `--base` vì HEAD lúc đó là branch của task kia |
+| Mặc định: mỗi repo một agent, các bước trong một repo nối tiếp nhau | Làm trong bản checkout chính, không có `--worktree`. Trước khi giao, chạy `python3 ~/.claude/skills/work/start_branch.py start <repo> <branch>` (về branch mặc định, pull, tạo branch). Bước sau giao cho cùng agent bằng `hc send` | Bản checkout chính đã có `.env` và `secrets/`; người dùng không muốn chép lại cho mỗi worktree |
+| Nhiều bước độc lập chạy song song trong cùng một repo | Bước đầu ở checkout chính, mỗi bước song song thêm một worktree: `--worktree <branch> --base <branch của task>` | Hai agent ghi vào cùng một thư mục sẽ ghi đè nhau. `dispatch.py` tự tạo symlink `.env`, `.env.local`, `secrets` (hoặc các dòng trong `.worktreeinclude` của repo) trỏ về checkout chính |
+| `start_branch.py` thoát mã 2 (checkout chính có file đã theo dõi đang sửa dở), hoặc `hc ls` có agent của task khác đang làm trong repo đó | Dừng, không tự tạo worktree. Hỏi người dùng, kèm danh sách file mà script in ra: commit, stash hay bỏ thay đổi đó, hay chờ task kia xong. Chỉ dùng worktree khi người dùng chọn giữ nguyên | Tự tạo worktree âm thầm để lại thay đổi dở trên checkout chính, và người dùng không biết vì sao lần nào cũng phải chép env |
 
 Kế hoạch mà hai bước song song cùng sửa một file thì đừng chia worktree: gộp thành một bước, hoặc hỏi người dùng. Worktree chỉ tránh ghi đè trong lúc làm, không tránh xung đột khi gộp.
 
 ## Các bước
-1. Đọc mục Kế hoạch của TASK.md. Lập danh sách: bước, repo, bước nào phụ thuộc bước nào. Với mỗi repo, kiểm tra nó có đang bận không (`git -C <repo> branch --show-current`, `git -C <repo> status --short`, `hc ls`) để chọn chế độ ở bảng trên. Nhiều repo thì repo cung cấp đi trước, repo sử dụng đi sau (xem skill `cross-repo-change`).
+1. Đọc mục Kế hoạch của TASK.md. Lập danh sách: bước, repo, bước nào phụ thuộc bước nào. Với mỗi repo, chạy `start_branch.py start <repo> <branch của task>` và xem `hc ls` để chọn chế độ ở bảng trên. Ghi `base` mà script in ra làm commit gốc trong TASK.md. Nhiều repo thì repo cung cấp đi trước, repo sử dụng đi sau (xem skill `cross-repo-change`).
 2. Giao các bước không phụ thuộc bước nào trước. Không chạy quá 3 agent ghi code cùng lúc, vì người dùng phải review kịp. Với mỗi bước, chạy:
    ```sh
    python3 ~/.claude/skills/herdr-dispatch/dispatch.py <đường dẫn repo> "<tên>" "<câu giao việc>" [--worktree <branch>] [--place auto|tab|right|down]
    ```
    - Tên: ngắn, ví dụ `user-svc`, hoặc `step-2` khi dùng worktree.
-   - `--worktree <branch>`: script tạo worktree cho branch đó (hoặc dùng lại worktree đã có), bắt đầu từ HEAD của repo, đổi bằng `--base <ref>`. Đặt tên branch theo task, ví dụ `<slug>/step-2`. Thư mục worktree lấy từ `worktrees.directory` trong `~/.config/herdr-app/settings.json`, mặc định `~/.herdr/worktrees`.
+   - `--worktree <branch>`: chỉ dùng theo bảng trên. Script tạo worktree cho branch đó (hoặc dùng lại worktree đã có), bắt đầu từ HEAD của repo, đổi bằng `--base <ref>`, và tạo symlink file cục bộ (`linked` trong output). Đặt tên branch theo task, ví dụ `<slug>/step-2`. Thư mục worktree lấy từ `worktrees.directory` trong `~/.config/herdr-app/settings.json`, mặc định `~/.herdr/worktrees`.
    - Không có `--worktree`, agent được đọc thư mục cha của repo (các repo khác). Có `--worktree`, agent chỉ được đọc repo chính.
    - Mặc định `--place auto`: agent 1 đến 3 mở thành cột dọc cạnh bạn (4 cột bằng nhau), agent 4 đến 6 tách đôi từng cột worker theo thứ tự mở (pane mới ở dưới), agent 7 tách cột của bạn sau cùng, từ agent thứ 8 mở tab mới. Người dùng muốn thấy bạn và agent con cùng lúc, nhưng pane quá nhỏ thì không đọc được. Pane đã thoát vẫn được tính, nên đóng pane xong việc trước khi mở thêm. Người dùng nói "mở tab" thì dùng `--place tab`.
    - Câu giao việc: một hai câu, gồm đường dẫn tuyệt đối tới TASK.md, số bước, câu "chỉ làm bước N; các bước khác do agent khác hoặc lượt sau làm", có commit hay không, và branch chưa merge của phần khác nếu bước này cần. Thiếu câu giới hạn thì agent đọc cả Kế hoạch và tưởng mình làm luôn bước sau.

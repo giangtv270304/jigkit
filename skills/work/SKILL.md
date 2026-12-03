@@ -86,7 +86,7 @@ Chuyển sang Herdr: người dùng chọn "chạy trong Herdr" thì, trước k
 
 ## 4. Code
 Làm từng mục trong Kế hoạch, theo thứ tự:
-1. Trong repo của bước đó, chạy `git status`. Nếu có thay đổi chưa commit không thuộc task này, dừng lại và hỏi. Tạo hoặc chuyển sang branch của task. Ghi commit gốc (`git rev-parse --short HEAD`) vào "Quyết định và bằng chứng": diff để review lấy từ commit này.
+1. Chạy `python3 ${CLAUDE_SKILL_DIR}/start_branch.py start <repo> <branch của task>`. Script làm trong bản checkout chính (nơi có sẵn `.env` và `secrets/`): về branch mặc định, `git pull --ff-only`, rồi tạo branch, hoặc chuyển sang branch đã có. Mã 2 nghĩa là có file đã theo dõi đang sửa dở: dừng và hỏi người dùng, kèm danh sách file script in ra. Không tự tạo worktree để né. Ghi `base` trong output làm commit gốc vào "Quyết định và bằng chứng": diff để review lấy từ commit này.
 2. `tester` viết các test bị fail cho tiêu chí của bước đó (bug: test tái hiện lỗi trước).
 3. `developer` code cho tới khi các test đó và bộ kiểm tra của repo đều qua.
 4. Đọc dòng trạng thái đầu báo cáo của developer:
@@ -119,7 +119,7 @@ Ghi vào mục "Review": chỉ blocker và major ở bảng, minor gom thành m�
 ## 7. Bàn giao
 Tóm tắt theo từng repo trong chat: branch, commit (nếu được phép), kết quả kiểm tra, các mục review còn mở.
 
-Commit theo ~/.claude/rules/commits.md, mô tả PR theo ~/.claude/rules/pull-requests.md, push và PR theo ~/.claude/rules/preferences.md. Trước khi merge vào branch mặc định, so `git -C <checkout chính> status --porcelain` với `git diff --name-only <branch mặc định>...<branch>`. Nếu có file trùng thì không merge cục bộ và không stash hay ghi đè file của người khác. Nếu preferences cho phép merge (hoặc người dùng đã bảo merge), gộp trên remote bằng `gh pr create` rồi `gh pr merge`, sau đó báo người dùng `git pull` khi họ đã xử lý file chưa commit. Nếu không được phép, nêu file trùng ngay trong câu hỏi bàn giao. Lý do: git từ chối merge khi file chưa commit trùng với branch, và phát hiện sau khi push thì mất thêm một lượt hỏi. Thêm: không chạy migration trên database dùng chung, không deploy, nếu người dùng chưa đồng ý rõ ràng trong session này.
+Commit theo ~/.claude/rules/commits.md, mô tả PR theo ~/.claude/rules/pull-requests.md, push và PR theo ~/.claude/rules/preferences.md. Trước khi merge vào branch mặc định, so `git -C <checkout chính> status --porcelain` với `git diff --name-only <branch mặc định>...<branch>`. Nếu có file trùng thì không merge cục bộ và không stash hay ghi đè file của người khác. Nếu preferences cho phép merge (hoặc người dùng đã bảo merge), gộp trên remote bằng `gh pr create` rồi `gh pr merge`, sau đó báo người dùng `git pull` khi họ đã xử lý file chưa commit. Nếu không được phép, nêu file trùng ngay trong câu hỏi bàn giao. Lý do: git từ chối merge khi file chưa commit trùng với branch, và phát hiện sau khi push thì mất thêm một lượt hỏi. Thêm: không chạy migration trên database dùng chung, không deploy, nếu người dùng chưa đồng ý rõ ràng trong session này. Khi PR đã merge, chạy `python3 ${CLAUDE_SKILL_DIR}/start_branch.py finish <repo>` cho mỗi repo: về branch mặc định, pull, xóa branch đã merge, để task sau bắt đầu từ `main` mới nhất. Script không xóa branch chưa merge (mã 3).
 
 ## 8. Rút kinh nghiệm
 Đề xuất trong một dòng, làm khi người dùng đồng ý:

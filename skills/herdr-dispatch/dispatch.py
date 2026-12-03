@@ -110,6 +110,37 @@ def ensure_worktree(main, branch, base):
     return path, True
 
 
+DEFAULT_LOCAL_FILES = (".env", ".env.local", "secrets")
+
+
+def local_files(main):
+    listed = os.path.join(main, ".worktreeinclude")
+    if not os.path.isfile(listed):
+        return DEFAULT_LOCAL_FILES
+    with open(listed, encoding="utf-8") as f:
+        return tuple(line.strip().rstrip("/") for line in f if line.strip() and not line.startswith("#"))
+
+
+def link_local_files(main, worktree):
+    linked = []
+    for name in local_files(main):
+        src, dst = os.path.join(main, name), os.path.join(worktree, name)
+        if not os.path.exists(src) or os.path.lexists(dst):
+            continue
+        if subprocess.run(["git", "-C", main, "check-ignore", "-q", name]).returncode != 0:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.symlink(src, dst)
+        if subprocess.run(["git", "-C", worktree, "check-ignore", "-q", name]).returncode != 0:
+            exclude = os.path.join(git(main, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                                   "info", "exclude")
+            os.makedirs(os.path.dirname(exclude), exist_ok=True)
+            with open(exclude, "a", encoding="utf-8") as f:
+                f.write(f"/{name}\n")
+        linked.append(name)
+    return linked
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("repo_dir")
@@ -149,10 +180,12 @@ def main():
     # per-session "add this directory?" prompt appears (that prompt defaults to exit).
     root = lead_folder(lead)
     created = False
+    linked = []
     if a.worktree:
         main_repo = git(repo, "rev-parse", "--show-toplevel")
         base = git(main_repo, "rev-parse", f"{a.base}^{{commit}}")
         folder, created = ensure_worktree(main_repo, a.worktree, base)
+        linked = link_local_files(main_repo, folder)
         base = base_commit(main_repo, a.worktree, base, created)
         where = (f"Bạn làm trong git worktree {folder}, branch {a.worktree}. "
                  f"Repo chính ở {main_repo}: chỉ đọc (TASK.md, tài liệu), không sửa, không đổi branch của nó. "
@@ -190,7 +223,8 @@ def main():
         res = herdr("do", "pane.split", json.dumps(req, ensure_ascii=False))
     print(json.dumps({"place": place, "terminal": res.get("terminal"), "pane": res.get("pane"),
                       "tab": res.get("tab"), "folder": folder, "worktree": bool(a.worktree),
-                      "new_worktree": created, "base": base, "name": a.name}, ensure_ascii=False))
+                      "new_worktree": created, "linked": linked, "base": base, "name": a.name},
+                     ensure_ascii=False))
 
 
 if __name__ == "__main__":

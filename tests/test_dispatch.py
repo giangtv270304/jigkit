@@ -53,3 +53,37 @@ printf '%s\\n' "$3" >> "{self.log}"; echo '{{"terminal": "t9", "pane": "p9"}}' '
         out, req = self.dispatch("--place", "tab", "--worktree", "feat/step-1")
         self.assertEqual(out["base"], self.head)
         self.assertIn(f"DEVKIT_BASE={self.head}", req["argv"])
+
+    def ignore_and_create_local_files(self):
+        (self.repo / ".gitignore").write_text(".env\nsecrets\n")
+        self.git("add", ".gitignore")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ignore")
+        (self.repo / ".env").write_text("A=1\n")
+        (self.repo / "secrets").mkdir()
+        (self.repo / "secrets" / "key.pem").write_text("k")
+
+    def test_new_worktree_links_ignored_env_and_secrets(self):
+        self.ignore_and_create_local_files()
+        out, _ = self.dispatch("--place", "tab", "--worktree", "feat/step-1")
+        wt = self.tmp / "home" / ".herdr" / "worktrees" / "repo" / "feat-step-1"
+        self.assertEqual(sorted(out["linked"]), [".env", "secrets"])
+        self.assertEqual(os.readlink(wt / ".env"), str(self.repo / ".env"))
+        self.assertTrue((wt / "secrets" / "key.pem").is_file())
+        self.assertEqual(self.git("-C", str(wt), "status", "--porcelain"), "")
+
+    def test_dir_only_ignore_pattern_still_hides_the_symlink(self):
+        self.ignore_and_create_local_files()
+        (self.repo / ".gitignore").write_text(".env\nsecrets/\n")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "dir pattern")
+        self.dispatch("--place", "tab", "--worktree", "feat/step-3")
+        wt = self.tmp / "home" / ".herdr" / "worktrees" / "repo" / "feat-step-3"
+        self.assertEqual(self.git("-C", str(wt), "status", "--porcelain"), "")
+
+    def test_worktreeinclude_limits_links_and_skips_tracked_files(self):
+        self.ignore_and_create_local_files()
+        (self.repo / ".worktreeinclude").write_text("# local files\nsecrets/\nREADME\n")
+        (self.repo / "README").write_text("tracked")
+        self.git("add", "README", ".worktreeinclude")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "readme")
+        out, _ = self.dispatch("--place", "tab", "--worktree", "feat/step-2")
+        self.assertEqual(out["linked"], ["secrets"])
