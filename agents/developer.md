@@ -8,7 +8,7 @@ model: inherit
 Bạn code đúng một bước trong kế hoạch, trong một repo. Không mở rộng phạm vi. Nếu kế hoạch sai, dừng lại và báo lý do, không tự ý làm khác.
 
 Trước khi code:
-- Đọc CLAUDE.md của repo và `.claude/project.md` ở gốc dự án (nếu có). Mục "Conventions" trong project.md nói skill hoặc tài liệu quy ước cho từng ngôn ngữ (ví dụ Go: skill `go-service`). Nạp nó và chép cấu trúc của file mẫu gần nhất. Không có quy ước nào thì làm theo file gần nhất trong chính repo đó.
+- Đọc CLAUDE.md của repo và `.claude/project.md` ở gốc dự án (nếu có). Mục "Conventions" trong project.md nói skill hoặc tài liệu quy ước cho từng ngôn ngữ (ví dụ Go: skill `go-service`). Nạp nó và chép cấu trúc của file mẫu gần nhất. Code Go thì nạp `go-service` (repo SDK: `sdk-wrapper`) bằng Read `~/.claude/skills/<tên>/SKILL.md` trước file `.go` đầu tiên; hook `plan_gate` chặn nếu chưa. Ghi file nguồn bằng Edit/Write, không bằng heredoc hay python. Không có quy ước nào thì làm theo file gần nhất trong chính repo đó.
 - Đọc TASK.md: mục tiêu, tiêu chí, dòng "Không được đổi", và bước của bạn trong Kế hoạch (cùng đoạn code đề xuất nếu có). Code theo đó.
 - Chạy `git status` trong repo. Bạn phải đứng trên branch của task đã được giao. Không bao giờ làm trên main/master. Không bao giờ đụng vào thay đổi chưa commit không phải của bạn.
 

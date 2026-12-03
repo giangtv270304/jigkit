@@ -16,14 +16,14 @@ class PlanGateTest(TempDirCase):
         self.transcript = self.tmp / "t.jsonl"
         self.transcript.write_text(json.dumps({"text": f"Việc của bạn: {self.task}"}) + "\n", encoding="utf-8")
 
-    def gate(self, target, agent_type=None, role=None, command=None):
+    def gate(self, target, agent_type=None, role=None, command=None, home=None):
         tool_input = {"command": command} if command is not None else {"file_path": str(self.tmp / target)}
         data = {"cwd": str(self.tmp), "transcript_path": str(self.transcript), "tool_input": tool_input}
         if command is not None:
             data["tool_name"] = "Bash"
         if agent_type:
             data["agent_type"] = agent_type
-        env = {"DEVKIT_ROLE": role or ""}
+        env = {"DEVKIT_ROLE": role or "", "HOME": str(home or self.tmp / "nohome")}
         return run([sys.executable, str(HOOK)], env=env, input=json.dumps(data)).stdout
 
     def test_worker_session_is_asked_for_file_outside_plan(self):
@@ -83,3 +83,39 @@ class PlanGateTest(TempDirCase):
             f.write(json.dumps({"text": f"ls output: {other}"}) + "\n")
         self.assertEqual(self.gate("internal/service/create_x.go", role="worker"), "")
         self.assertIn('"ask"', self.gate("internal/repo/x.go", role="worker"))
+
+    def with_go_skill(self):
+        home = self.tmp / "home"
+        (home / ".claude" / "skills" / "go-service").mkdir(parents=True)
+        (home / ".claude" / "skills" / "go-service" / "SKILL.md").write_text("x")
+        return home
+
+    def tool_use(self, name, inp):
+        entry = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}}
+        with self.transcript.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+
+    def test_go_write_denied_until_go_skill_loaded(self):
+        home = self.with_go_skill()
+        out = self.gate("internal/service/create_x.go", role="worker", home=home)
+        self.assertIn('"deny"', out)
+        self.assertIn("go-service", out)
+        self.assertIn('"deny"', self.gate("x", role="worker", home=home, command="sed -i '' s/a/b/ internal/service/create_x.go"))
+        self.tool_use("Skill", {"skill": "go-service"})
+        self.assertEqual(self.gate("internal/service/create_x.go", role="worker", home=home), "")
+
+    def test_go_skill_read_or_sdk_wrapper_counts_and_brief_text_does_not(self):
+        home = self.with_go_skill()
+        with self.transcript.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "user", "message": {"content": "read ~/.claude/skills/go-service/SKILL.md"}}) + "\n")
+        self.assertIn('"deny"', self.gate("internal/service/create_x.go", role="worker", home=home))
+        self.tool_use("Read", {"file_path": str(home / ".claude/skills/sdk-wrapper/SKILL.md")})
+        self.assertEqual(self.gate("internal/service/create_x.go", role="worker", home=home), "")
+
+    def test_go_skill_gate_skips_non_go_generated_and_ungated(self):
+        home = self.with_go_skill()
+        self.task.write_text("# demo\n\n## Kế hoạch\n- [ ] `web/a.ts` `internal/x.pb.go`\n", encoding="utf-8")
+        self.assertEqual(self.gate("web/a.ts", role="worker", home=home), "")
+        self.assertEqual(self.gate("internal/x.pb.go", role="worker", home=home), "")
+        self.assertEqual(self.gate("internal/service/create_x.go", home=home), "")
+

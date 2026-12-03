@@ -19,6 +19,7 @@ class VerifyBeforeStopTest(TempDirCase):
         self.bin.mkdir()
         self.git("init", "-q")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+        self.fake("golangci-lint", "exit 0")
 
     def git(self, *args):
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
@@ -262,6 +263,50 @@ class VerifyBeforeStopTest(TempDirCase):
         self.write("svc/a.go", "package svc\n")
         self.commit_all()
         self.assertIn("go build ./svc", json.loads(self.hook().stdout)["reason"])
+
+
+    # 6 go-service conventions and lint
+    def test_go_service_conventions_block(self):
+        self.feature_branch()
+        self.write("go.mod", "module x\n")
+        self.write("internal/repo/repo.go", "package repo\n")
+        self.write("cmd/backfill/main.go", 'package main\n\nfunc a() error {\n\tu := os.Getenv("POSTGRES_URL")\n'
+                   '\tpool, _ := pgxpool.New(ctx, u)\n\tq := "SELECT id FROM users"\n\treturn errors.New("boom")\n}\n')
+        reason = json.loads(self.hook().stdout)["reason"]
+        for n in (4, 5, 6, 7):
+            self.assertIn(f"cmd/backfill/main.go:{n}:", reason)
+
+    def test_conventions_allow_right_places_and_other_repos(self):
+        self.feature_branch()
+        self.write("go.mod", "module x\n")
+        self.write("internal/repo/get_user.go", 'package repo\n\nconst q = "SELECT id FROM users"\n')
+        self.write("internal/config/config.go", 'package config\n\nvar u = os.Getenv("X")\n')
+        self.write("internal/repo/repo.go", 'package repo\n\nvar ErrNotFound = errors.New("not found")\n')
+        self.write("internal/repo/get_user_test.go", 'package repo\n\nfunc f() error { return errors.New("x") }\n')
+        self.assertEqual(self.hook().stdout, "")
+        sdk = self.tmp / "sdk"
+        self.repo = sdk
+        sdk.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+        self.write("go.mod", "module sdk\n")
+        self.write("client.go", 'package sdk\n\nfunc a() error { return errors.New("x") }\n')
+        self.assertEqual(self.hook().stdout, "")
+
+    def test_golangci_lint_runs_new_from_base_when_configured(self):
+        self.feature_branch()
+        base = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True,
+                              text=True).stdout.strip()
+        self.write("go.mod", "module x\n")
+        self.write("svc/a.go", "package svc\n")
+        self.fake("golangci-lint", 'echo "$@" >> "$LINTLOG"; echo "svc/a.go:1: errcheck"; exit 1')
+        log = self.tmp / "lint.log"
+        self.assertEqual(self.hook(LINTLOG=str(log)).stdout, "")
+        self.write(".golangci.yml", "version: \"2\"\n")
+        reason = json.loads(self.hook(LINTLOG=str(log)).stdout)["reason"]
+        self.assertIn("golangci-lint run", reason)
+        self.assertIn("errcheck", reason)
+        self.assertIn(f"run --new-from-rev={base} ./svc", log.read_text())
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@
 while its diff from the base commit has comments rules/comments.md does not allow, or while build, vet or tests of
 the packages it changed are failing. The base is DEVKIT_BASE (set by herdr-dispatch), else the merge-base with the
 default branch, so committed work is checked too, and edits made through Bash or python are caught like Edit.
-Go: go build/vet/test per changed package. Node: package.json scripts type-check/test when .ts files changed.
+In a go-service layout (internal/repo or internal/service) added lines are checked for env reads outside
+internal/config, SQL or pgxpool outside internal/repo, and errors.New in a return.
+Go: go build/vet/test per changed package, and golangci-lint --new-from-rev=<base> when the module has a config. Node: package.json scripts type-check/test when .ts files changed.
 A tester only gets build/vet/type-check: its new tests are meant to fail before the code exists. A report that starts
 with NEEDS_REPLAN or BLOCKED is let through, because the step stops on purpose. A comment line copied verbatim into
 the final report is let through: the agent kept it on purpose and the lead sees it. After MAX_BLOCKS blocks in a row it
@@ -11,6 +13,8 @@ allows with a warning, so a broken toolchain cannot loop forever. Anything it ca
 Env: DEVKIT_VERIFY=0 disables; DEVKIT_VERIFY_TIMEOUT seconds (default 240) after which it allows with a warning."""
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -95,6 +99,49 @@ def comment_findings(top, base, files, report):
         for k, text in commentlib.flag(lines, is_new, f, docs_go, docs_js):
             if text not in kept and not any(text in ln for ln in kept):
                 found.append(f"{f}:{k + 1}: {text}")
+    return found
+
+
+GO_RULES = (
+    (re.compile(r"\bos\.(Getenv|LookupEnv)\("), lambda f: "/internal/config/" not in "/" + f,
+     "env chỉ đọc trong internal/config (struct Config), go-service mục 7"),
+    (re.compile(r"\bpgxpool\.|\bpgx\.Connect\(|\b(SELECT|INSERT INTO|UPDATE|DELETE FROM)\s+\w"),
+     lambda f: not re.search(r"(^|/)internal/(repo|testutil)/|(^|/)db/", f),
+     "SQL và pool Postgres chỉ ở internal/repo, go-service mục 2 và 6"),
+    (re.compile(r"\breturn\b.*\berrors\.New\("), lambda f: True,
+     "lỗi so sánh được khai báo sẵn `var Err... = errors.New(...)`, không errors.New trong return, go-service mục 4"),
+)
+
+
+def go_service_repo(top, f):
+    root = module_root(top, os.path.dirname(f))
+    return os.path.isdir(os.path.join(top, root, "internal", "repo")) or \
+        os.path.isdir(os.path.join(top, root, "internal", "service"))
+
+
+def convention_findings(top, base, files, report):
+    files = [f for f in files if f.endswith(".go") and not f.endswith("_test.go") and commentlib.checked(f)
+             and go_service_repo(top, f)]
+    if not files:
+        return []
+    kept = report
+    found = []
+    for f, added in sorted(added_lines(top, base, files).items()):
+        if f not in files:
+            continue
+        try:
+            with open(os.path.join(top, f), encoding="utf-8", errors="replace") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            continue
+        for k, line in enumerate(lines):
+            text = line.strip()
+            if (added is not None and k not in added) or text.startswith("//") or text in kept:
+                continue
+            for pat, applies, why in GO_RULES:
+                if applies(f) and pat.search(text):
+                    found.append(f"{f}:{k + 1}: {text[:100]}  ({why})")
+                    break
     return found
 
 
@@ -201,6 +248,28 @@ def go_checks(top, files, with_tests=True):
     return checks
 
 
+def lint_checks(top, files, base):
+    """golangci-lint on changed packages, only issues new since base, when the module has a config and the binary."""
+    if not shutil.which("golangci-lint"):
+        return []
+    modules = {}
+    for f in files:
+        if f.endswith(".go"):
+            d = os.path.dirname(f)
+            root = module_root(top, d)
+            modules.setdefault(root, set()).add(os.path.relpath(d, root or "."))
+    checks = []
+    for root in sorted(modules):
+        cwd = os.path.join(top, root)
+        if not any(os.path.exists(os.path.join(cwd, c)) for c in commentlib.GOLANGCI):
+            continue
+        pkgs = ["./" + d if d != "." else "." for d in sorted(modules[root])]
+        where = f" (in {root})" if root else ""
+        checks.append((f"golangci-lint run --new-from-rev={base[:12]} {' '.join(pkgs)}{where}",
+                       ["golangci-lint", "run", f"--new-from-rev={base}", *pkgs], cwd))
+    return checks
+
+
 def node_checks(top, files, with_tests=True):
     roots = set()
     for f in files:
@@ -255,8 +324,15 @@ def main():
                            f"hoặc TASK.md. Dòng nào thật sự qua phép thử của rule thì chép nguyên dòng vào báo cáo "
                            f"cuối kèm lý do, hook sẽ cho qua.")
         return
+    conventions = convention_findings(top, base, files, report)
+    if conventions:
+        block(data, count, f"Diff từ {base[:12]} lệch quy ước skill go-service ở {len(conventions)} dòng:\n"
+                           + "\n".join(conventions[:20]) + "\nSửa theo skill go-service. Dòng nào cố ý làm khác thì "
+                           "chép nguyên dòng vào báo cáo cuối kèm lý do, hook sẽ cho qua.")
+        return
     with_tests = data.get("agent_type") != "tester"
-    checks = go_checks(top, files, with_tests) + node_checks(top, files, with_tests)
+    checks = go_checks(top, files, with_tests) + lint_checks(top, files, base) + \
+        node_checks(top, files, with_tests)
     if not checks:
         return
     limit = float(os.environ.get("DEVKIT_VERIFY_TIMEOUT") or 240)

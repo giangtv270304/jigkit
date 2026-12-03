@@ -2,7 +2,9 @@
 """PreToolUse hook (Edit|Write|MultiEdit|NotebookEdit|Bash): ask the user before a gated agent edits a file
 that the plan section of its TASK.md does not list, and deny any edit while the repo is on main or master. For Bash it checks the files a command plainly writes
 (`> f`, `>> f`, `tee f`, `sed -i ... f`); generated files (hooks/lib/skip-generated.sh) and tests are always ok. A gated agent is a subagent whose type is listed, or a
-session started with a listed DEVKIT_ROLE (herdr-dispatch workers). Anything it cannot decide, it allows."""
+session started with a listed DEVKIT_ROLE (herdr-dispatch workers). A gated agent may not write a .go file before it has
+loaded the Go convention skill (go-service, or sdk-wrapper in an SDK repo) through Skill or Read in its own transcript,
+because the brief alone did not make a worker read it. Anything it cannot decide, it allows."""
 import fnmatch
 import json
 import os
@@ -24,6 +26,8 @@ REDIRECT = re.compile(r"(?<![0-9&])>>?\s*([^\s;&|<>()]+)")
 SEPARATORS = {";", "&&", "||", "|", "&"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+GO_SKILLS = ("go-service", "sdk-wrapper")
+SKILL_LOADED = re.compile(r"(go-service|sdk-wrapper)/SKILL\.md|^(go-service|sdk-wrapper)$")
 
 
 def generated_patterns():
@@ -95,6 +99,42 @@ def on_default_branch(target):
     return branch if r.returncode == 0 and branch in ("main", "master") else None
 
 
+def own_transcript(data):
+    if data.get("agent_id") or data.get("agent_transcript_path"):
+        return tasklib.subagent_transcript(data)
+    return data.get("transcript_path")
+
+
+def go_skill_loaded(data):
+    path = own_transcript(data)
+    if not path or not os.path.isfile(path):
+        return True
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return True
+    with fh:
+        for line in fh:
+            if '"tool_use"' not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            for part in (entry.get("message") or {}).get("content") or []:
+                if not isinstance(part, dict) or part.get("type") != "tool_use":
+                    continue
+                inp = part.get("input") or {}
+                values = [str(v) for v in inp.values()] if isinstance(inp, dict) else [str(inp)]
+                if any(SKILL_LOADED.search(v.strip()) for v in values):
+                    return True
+    return False
+
+
+def go_skill_installed():
+    return any((Path.home() / ".claude" / "skills" / s / "SKILL.md").is_file() for s in GO_SKILLS)
+
+
 def decide(decision, reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -124,6 +164,11 @@ def main():
         if branch:
             return decide("deny", f"{role} không được sửa file khi repo đang ở branch {branch}: {t}. "
                                   "Tạo hoặc chuyển sang branch của task trước (feat/<slug>, fix/<slug>).")
+    go = [t for t in targets if t.endswith(".go") and not is_generated(t)]
+    if go and go_skill_installed() and not go_skill_loaded(data):
+        return decide("deny", f"{role} chưa nạp quy ước Go mà đã sửa {go[0]}. Nạp skill `go-service` trước (Skill tool, "
+                              "hoặc Read ~/.claude/skills/go-service/SKILL.md; repo SDK thì `sdk-wrapper`), "
+                              "rồi chép cấu trúc của file mẫu gần nhất trong repo.")
     task = tasklib.find_task(data)
     if not task:
         return

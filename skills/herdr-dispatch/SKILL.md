@@ -17,7 +17,7 @@ Agent helper mặc định chỉ đọc và báo về bằng `hc send`. Pane m�
 ## Điều kiện (bước ghi code của một task)
 - `echo $HC_TERMINAL_ID` ra một địa chỉ (ví dụ `t3`). Nếu trống thì session không chạy trong Herdr: báo người dùng và dừng.
 - Kế hoạch đã được người dùng duyệt: TASK.md đã qua ĐIỂM DỪNG 1 của `/work`, hoặc người dùng đã duyệt TASK.md ngắn do `/lead` viết, hoặc mục "Đồng ý sẵn" trong `LEAD.md` cho phép đúng loại việc này. Chưa duyệt thì không giao việc.
-- Mục Kế hoạch ghi file của từng bước trong dấu backtick. Script đặt `DEVKIT_ROLE=worker` cho agent, nên hook `plan_gate` hỏi người dùng khi agent sửa file không có trong Kế hoạch, giống developer của `/work`.
+- Mục Kế hoạch ghi file của từng bước trong dấu backtick. Script đặt `DEVKIT_ROLE=worker` cho agent, nên hook `plan_gate` hỏi người dùng khi agent sửa file không có trong Kế hoạch, giống developer của `/work`. Script cũng đặt `DEVKIT_BASE=<commit gốc của bước>`, nên hook `verify_before_stop` chặn agent dừng khi diff từ commit đó còn comment mới, lệch go-service, hoặc build/test/lint đỏ, kể cả phần đã commit.
 - Template `~/.config/herdr-core/templates/worker.md` có sẵn. Script tự chép luật trong đó vào câu giao việc, nên bạn không chép lại.
 
 ## Chọn chế độ
