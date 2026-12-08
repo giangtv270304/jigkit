@@ -141,6 +141,30 @@ class FormatHookTest(TempDirCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(target.read_text(), "package   a\n")
 
+    def prettier_repo(self, declared):
+        repo = self.tmp / "web"
+        (repo / ".git").mkdir(parents=True)
+        bin_dir = repo / "node_modules" / ".bin"
+        bin_dir.mkdir(parents=True)
+        fake = bin_dir / "prettier"
+        fake.write_text(f"#!/bin/sh\ntouch {self.tmp / 'ran'}\n")
+        fake.chmod(0o755)
+        if declared:
+            (repo / ".prettierrc").write_text("{}\n")
+        target = repo / "src" / "a.ts"
+        target.parent.mkdir()
+        target.write_text("export const a = 1\n")
+        payload = json.dumps({"tool_input": {"file_path": str(target)}})
+        out = run(["bash", str(REPO / "hooks" / "format-edited-file.sh")], input=payload)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return (self.tmp / "ran").exists()
+
+    def test_transitive_prettier_is_not_run(self):
+        self.assertFalse(self.prettier_repo(declared=False))
+
+    def test_declared_prettier_is_run(self):
+        self.assertTrue(self.prettier_repo(declared=True))
+
 
 if __name__ == "__main__":
     unittest.main()

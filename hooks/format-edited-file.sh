@@ -10,6 +10,17 @@ done
 # shellcheck source=lib/skip-generated.sh
 . "$(cd "$(dirname "$src")" && pwd)/lib/skip-generated.sh"
 input=$(cat)
+
+declares_prettier() {
+  d=$1
+  while [ "$d" != "/" ]; do
+    for c in "$d"/.prettierrc* "$d"/prettier.config.*; do [ -e "$c" ] && return 0; done
+    [ -f "$d/package.json" ] && grep -q '"prettier"' "$d/package.json" && return 0
+    { [ -d "$d/.git" ] || [ -f "$d/.git" ]; } && return 1
+    d=$(dirname "$d")
+  done
+  return 1
+}
 file=$(printf '%s' "$input" | grep -o '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*:[[:space:]]*"\(.*\)"/\1/')
 [ -n "$file" ] && [ -f "$file" ] || exit 0
 
@@ -20,13 +31,16 @@ case "$file" in
     if command -v gofumpt >/dev/null 2>&1; then gofumpt -w "$file"
     elif command -v gofmt >/dev/null 2>&1; then gofmt -w "$file"; fi ;;
   *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.css|*.md|*.yml|*.yaml)
-    # Use the repo's own prettier only if that repo has one installed.
+    # Prettier also arrives as a transitive dependency; only run it where the repo declares it.
     dir=$(dirname "$file")
     while [ "$dir" != "/" ]; do
       if [ -x "$dir/node_modules/.bin/prettier" ]; then
-        (cd "$dir" && ./node_modules/.bin/prettier --write --log-level=warn "$file") ; break
+        if declares_prettier "$dir"; then
+          (cd "$dir" && ./node_modules/.bin/prettier --write --log-level=warn "$file")
+        fi
+        break
       fi
-      [ -d "$dir/.git" ] && break
+      { [ -d "$dir/.git" ] || [ -f "$dir/.git" ]; } && break
       dir=$(dirname "$dir")
     done ;;
 esac
