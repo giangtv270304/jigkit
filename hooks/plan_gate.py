@@ -187,7 +187,10 @@ def main():
                        or Path(t).resolve().is_relative_to(task.parent.resolve()))]
     if not outside:
         return
-    decide("ask", f"{role} muốn sửa file không có trong Kế hoạch của {task.parent.name}/TASK.md: {', '.join(outside)}")
+    if data.get("agent_type"):
+        return decide("ask", f"{role} muốn sửa file không có trong Kế hoạch của {task.parent.name}/TASK.md: {', '.join(outside)}")
+    decide("deny", f"{', '.join(outside)} không có trong Kế hoạch của {task.parent.name}/TASK.md. Làm xong phần trong "
+                   "Kế hoạch, rồi báo NEEDS_REPLAN kèm tên file và lý do; session điều phối hỏi người dùng một lần.")
 
 
 if __name__ == "__main__":
