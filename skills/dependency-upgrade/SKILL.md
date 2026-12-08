@@ -6,7 +6,7 @@ description: Cách nâng phiên bản thư viện an toàn - xem đang dùng b�
 # dependency-upgrade: nâng thư viện từng bước, lùi được
 
 ## 1. Xem hiện trạng
-Settings chặn đọc `go.sum`, `package-lock.json`, `pnpm-lock.yaml`. Dùng lệnh thay vì mở file:
+Settings chặn đọc `package-lock.json`, `pnpm-lock.yaml`; `go.sum` thì không mở cả file. Dùng lệnh thay vì mở file:
 - Go: `go list -m all` (mọi module và phiên bản), `go list -m -u all` (có bản mới), `go mod why -m <module>` (vì sao cần), `govulncheck ./...` nếu đã cài.
 - Node: `npm ls <pkg>` / `pnpm why <pkg>` / `yarn why <pkg>`, `npm outdated`, `npm audit --omit=dev`.
 - Lệnh `npm audit` và `govulncheck` gửi tên và phiên bản thư viện ra ngoài, không gửi code. Chạy được nếu công cụ đã có, theo ~/.claude/rules/preferences.md.
@@ -17,7 +17,7 @@ Settings chặn đọc `go.sum`, `package-lock.json`, `pnpm-lock.yaml`. Dùng l�
 - Nâng major: đọc changelog và hướng dẫn chuyển đổi trước. Liệt kê thay đổi phá vỡ chạm tới code của repo (grep các API bị đổi). Nhiều chỗ thì đây là một task `/work`, không phải một lô nâng cấp.
 
 ## 3. Nâng
-- Go: `go get <module>@<version>`, `go mod tidy`. Xem thay đổi bằng `git diff -- go.mod` (không gọi tên `go.sum`, xem ~/.claude/rules/go.md). Toolchain đổi (`go` hoặc `toolchain` trong go.mod) là thay đổi riêng, hỏi trước.
+- Go: `go get <module>@<version>`, `go mod tidy`. Xem thay đổi bằng `git diff --stat -- go.mod go.sum` (xem ~/.claude/rules/go.md). Toolchain đổi (`go` hoặc `toolchain` trong go.mod) là thay đổi riêng, hỏi trước.
 - Node: dùng đúng trình quản lý gói của repo (lock file nào có thì dùng cái đó). Không xóa lock file để cài lại từ đầu.
 - Thư viện mới hoặc thay thư viện: hỏi người dùng trước.
 

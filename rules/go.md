@@ -4,4 +4,4 @@ paths:
 ---
 Before writing or changing Go in a backend service, load the `go-service` skill and copy the closest file from its `reference/` folder. The repo's own CLAUDE.md and the project's `.claude/project.md` win where they differ.
 
-When you check whether dependencies changed, run `git diff -- go.mod` and never name `go.sum` in a Bash command. The settings deny `Read(./**/go.sum)`, and that deny rejects the whole command, including any `go build` or `go test` chained to it. Every version change shows up in go.mod; `go mod verify` checks go.sum without naming it. For resolved versions use `go list -m all` or `go mod why -m <module>` (skill `dependency-upgrade`).
+When you check whether dependencies changed, run `git diff --stat -- go.mod go.sum`. Do not open go.sum whole (Read, `cat`), because it is thousands of hash lines and every version change already shows in go.mod; grep it for one module when you need to. `go mod verify` checks its hashes. For resolved versions use `go list -m all` or `go mod why -m <module>` (skill `dependency-upgrade`).
