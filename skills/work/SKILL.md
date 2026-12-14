@@ -8,7 +8,7 @@ description: Điều phối một task từ đầu đến cuối trong một fil
 Bạn chạy trong session chính, từ thư mục gốc của dự án. Bạn điều phối các agent. Agent không gọi được nhau, chỉ bạn giao việc cho chúng.
 
 Kiểm tra `echo $HC_TERMINAL_ID` trước khi giao việc đầu tiên:
-- Có giá trị (session chạy trong Herdr): mỗi bước ghi code mở thành một pane bằng skill `herdr-dispatch` với `--template worker`, kể cả khi chỉ có một bước. Worker tự viết test trước, nên tester và developer của cùng một bước gộp vào một pane. Review cũng mở thành một pane `--template reviewer` (mục 6). Subagent (Agent tool) chỉ dùng cho architect và tìm kiếm, vì bạn cần kết quả của chúng ngay để viết Kế hoạch. Lý do: người dùng cần thấy agent đang làm và chen vào được, còn subagent chạy nền thì không, và bạn bị khóa trong lúc chờ nó. Hook `herdr_agent_gate` chặn subagent tester, developer, reviewer và security-reviewer trong Herdr.
+- Có giá trị (session chạy trong Herdr): đọc mục "Trong Herdr" của `reference/herdr.md` trước khi giao việc đầu tiên. Bước code (mục 4) và review (mục 6) chạy thành pane theo file đó, thay cho subagent tester, developer và reviewer; hook `herdr_agent_gate` chặn các subagent này trong Herdr.
 - Trống (Claude desktop, terminal thường): dùng subagent tester và developer như mô tả bên dưới.
 
 ## Cấu hình của dự án
@@ -42,7 +42,7 @@ Xem nhanh các repo được nhắc tới (CLAUDE.md của repo, tài liệu ki�
 
 | Loại | Dấu hiệu | Đường đi |
 |---|---|---|
-| small | mô tả được trong một câu, một repo, không đổi hợp đồng | Không tạo TASK.md. Bạn tự làm rồi kiểm tra, không dùng subagent |
+| small | mô tả được trong một câu, một repo, không đổi hợp đồng, không có file thân (~/.claude/rules/review-levels.md) | Không tạo TASK.md. Bạn tự làm rồi kiểm tra, không dùng subagent |
 | bug | có thứ đang hỏng | hỏi ngắn -> tìm nguyên nhân (mục 2b) -> kế hoạch -> ĐIỂM DỪNG 1 -> tester tái hiện lỗi -> developer -> kiểm tra -> review -> ĐIỂM DỪNG 2 |
 | feature | hành vi mới trong một repo, hợp đồng giữ nguyên hoặc chỉ thêm | hỏi ngắn -> architect lập kế hoạch -> ĐIỂM DỪNG 1 -> tester -> developer -> kiểm tra -> review -> ĐIỂM DỪNG 2 |
 | cross-repo | nhiều hơn một repo, hoặc đổi bất kỳ hợp đồng nào (API, event, khóa cache, schema database) | như feature + skill cross-repo-change + ADR nếu có lựa chọn thiết kế; làm repo cung cấp trước repo sử dụng |
@@ -73,16 +73,11 @@ Tìm gốc lỗi trước khi viết test. Nếu chưa biết gốc lỗi, test 
 
 ## 3. Kế hoạch
 
-Feature, cross-repo, high-risk, spike: giao cho `architect` kèm đường dẫn TASK.md (repo lạ hoặc lớn: dựng graph theo skill `code-graph` trước, đưa kèm đường dẫn `GRAPH_REPORT.md` và kết quả `explain` của các thành phần trong Mục tiêu); bug: tự viết kế hoạch từ "Nguyên nhân bug". Mỗi bước ghi repo, kết quả, tiêu chí, agent, file thân/lá. Chỉ ghi đường dẫn đã mở và đọc. Luôn có dòng "Cách tắt khi có lỗi". High-risk: thêm đoạn code đề xuất cho file thân. High-risk và cross-repo: giao `reviewer` rà kế hoạch trước khi dừng (trong Herdr là một pane `--template reviewer`, câu giao việc nói rà Kế hoạch trong TASK.md). `Loại:` có `data`: giao thêm `data-reviewer` rà Kế hoạch (trong Herdr là pane `--template reviewer`, câu giao việc có `lens: data-reviewer`), vì chọn expand/contract phải chốt trước khi code. Chi tiết: `reference/planning.md`. API mới, luồng mới, đổi logic qua từ ba thành phần hoặc đổi dữ liệu: dựng trang trực quan theo skill `visual-plan` và ghi mermaid luồng chính vào Kế hoạch trước ĐIỂM DỪNG 1.
+Feature, cross-repo, high-risk, spike: giao cho `architect` kèm đường dẫn TASK.md (trừ feature chỉ có file lá, một repo, tối đa 3 file: tự viết kế hoạch như bug, vì architect đọc lại cả repo cho một việc bạn đã thấy hết) (repo lạ hoặc lớn: dựng graph theo skill `code-graph` trước, đưa kèm đường dẫn `GRAPH_REPORT.md` và kết quả `explain` của các thành phần trong Mục tiêu); bug: tự viết kế hoạch từ "Nguyên nhân bug". Mỗi bước ghi repo, kết quả, tiêu chí, agent, file thân/lá. Chỉ ghi đường dẫn đã mở và đọc. Luôn có dòng "Cách tắt khi có lỗi". High-risk: thêm đoạn code đề xuất cho file thân. High-risk và cross-repo: giao `reviewer` rà kế hoạch trước khi dừng (trong Herdr là một pane `--template reviewer`, câu giao việc nói rà Kế hoạch trong TASK.md). `Loại:` có `data`: giao thêm `data-reviewer` rà Kế hoạch (trong Herdr là pane `--template reviewer`, câu giao việc có `lens: data-reviewer`), vì chọn expand/contract phải chốt trước khi code. Chi tiết: `reference/planning.md`. API mới, luồng mới, đổi logic qua từ ba thành phần hoặc đổi dữ liệu: dựng trang trực quan theo skill `visual-plan` và ghi mermaid luồng chính vào Kế hoạch trước ĐIỂM DỪNG 1.
 
 **ĐIỂM DỪNG 1**: Phase `plan`. Tóm tắt ghi `CẦN BẠN: đọc Mục tiêu và Kế hoạch; sửa bằng > NOTE: hoặc nói đồng ý`. Đưa link TASK.md. Hỏi luôn agent có được commit trên máy hay không. Mặc định là không commit.
 
-Session chạy ngoài Herdr (`HC_TERMINAL_ID` trống) mà `command -v herdr-task` có kết quả: câu hỏi duyệt ở điểm dừng này gộp luôn chỗ chạy code. Hai lựa chọn là "Đồng ý, chạy trong Herdr" (đề xuất) và "Đồng ý, chạy ở đây". Branch, commit và các chi tiết khác nằm trong nội dung câu hỏi, không chiếm chỗ của hai lựa chọn này. Lý do: một lời "đồng ý" không nói chỗ chạy sẽ được hiểu là bắt đầu code ngay tại chỗ, và đề nghị chuyển hỏi sau đó bị bỏ qua.
-
-Chuyển sang Herdr: người dùng chọn "chạy trong Herdr" thì, trước khi tạo branch hay sửa code:
-1. Ghi vào "Quyết định và bằng chứng" mọi quyết định đã chốt trong cuộc trò chuyện mà TASK.md chưa có (lựa chọn lúc brainstorm, có commit hay không). Lead trong Herdr chỉ đọc TASK.md, không thấy cuộc trò chuyện này.
-2. Đặt Phase là `build`, rồi chạy `herdr-task <slug> --root <gốc dự án>`. Lệnh mở một space trong Herdr với lead chạy `/work <slug>`. Thư mục chưa từng chạy Claude thì lead dừng ở câu hỏi có tin thư mục không, lựa chọn mặc định là thoát: nói người dùng mở space `<slug>` trong Herdr và chọn "Yes, I trust this folder". Bạn không tự trả lời câu đó.
-3. Từ đó chỉ lead ghi TASK.md. Session này dừng ghi, chỉ đọc TASK.md để trả lời người dùng. Hai nơi cùng ghi thì đè nhau.
+Session chạy ngoài Herdr (`HC_TERMINAL_ID` trống) mà `command -v herdr-task` có kết quả: đọc mục "Ngoài Herdr" của `reference/herdr.md` trước khi hỏi duyệt, vì câu hỏi duyệt phải gộp luôn chỗ chạy code.
 
 ## 4. Code
 Làm từng mục trong Kế hoạch, theo thứ tự:
@@ -97,18 +92,20 @@ Làm từng mục trong Kế hoạch, theo thứ tự:
 
 Đưa cho tester và developer: đường dẫn TASK.md và số thứ tự bước. Không đưa thêm ý kiến của bạn.
 
+Chọn model khi giao việc: task chỉ có file lá (`Loại:` không có high-risk, cross-repo, data, ops, và Kế hoạch không có dòng `thân:` nào ghi đường dẫn) thì gọi developer với `model: "sonnet"`. Còn lại không truyền model, để agent chạy model trong frontmatter của nó (developer, reviewer và các agent review là opus). Hook `model_gate` chặn mọi lần hạ model mà TASK.md không chứng minh được là an toàn (thiếu dòng `lá:`, có dòng `thân:` ghi file, `Loại:` có cờ rủi ro ở bất kỳ đâu trên dòng), và luôn chặn hạ model cho architect, reviewer và các agent review. Lý do: file lá hỏng thì cây không sao, nên developer không cần opus; còn reviewer opus là người kiểm độc lập nhãn thân/lá mà bạn tự gán, nhất là khi bạn đã bỏ qua architect. Ngoài Herdr mới truyền model; pane Herdr chạy model của template.
+
 Hook chặn sửa ngoài kế hoạch: khi developer hoặc tester sắp sửa một file không có trong mục Kế hoạch, Claude Code hỏi người dùng. Nếu người dùng từ chối, coi như `NEEDS_REPLAN`.
 
-Chỉ chạy song song các bước khi Kế hoạch nói chúng độc lập và mỗi bước có thư mục riêng: repo khác nhau, hoặc git worktree riêng của cùng một repo. Không bao giờ để hai agent ghi vào cùng một thư mục cùng lúc, vì chúng ghi đè file và đổi branch của nhau. Trong Herdr, mỗi bước song song là một pane worker riêng (xem đầu file); ngoài Herdr thì dùng subagent như trên.
+Chỉ chạy song song các bước khi Kế hoạch nói chúng độc lập và mỗi bước có thư mục riêng: repo khác nhau, hoặc git worktree riêng của cùng một repo. Không bao giờ để hai agent ghi vào cùng một thư mục cùng lúc, vì chúng ghi đè file và đổi branch của nhau. Trong Herdr, mỗi bước song song là một pane worker riêng (`reference/herdr.md` mục "Trong Herdr"); ngoài Herdr thì dùng subagent như trên.
 
 ## 5. Kiểm tra
 
 Bạn tự kiểm tra, không tin báo cáo của agent. Mỗi bước code đã `[x]`: `python3 ${CLAUDE_SKILL_DIR}/verify_step.py <TASK.md> <bước> <thư mục repo hoặc worktree> --base <commit gốc> --write`; hook `evidence_gate` chặn bạn dừng ở Phase `review`, `ship`, `done` khi thiếu dòng PASS hoặc diff đã đổi sau lần kiểm. Rồi chạy bộ kiểm tra của mỗi repo đã sửa, mỗi lời khẳng định cần đúng một loại bằng chứng vừa chạy xong, rồi lấy bằng chứng chạy thật (API, giao diện, biến bật/tắt). Không chạy được thì ghi rõ, không bịa. Ghi mỗi kết quả một dòng vào "Quyết định và bằng chứng"; có gì fail thì gửi lại developer kèm output lỗi. Bảng bằng chứng và chi tiết: `reference/verification.md`.
 
 ## 6. Review
-Giao cho `reviewer`: đường dẫn TASK.md, các repo, branch và commit gốc. Giao thêm cùng lúc, cùng thông tin: `security-reviewer` khi task high-risk, `data-reviewer` khi `Loại:` có `data`, `ops-reviewer` khi `Loại:` có `ops`. Không đưa cho reviewer báo cáo của developer hay tóm tắt của bạn.
+Giao cho `reviewer`: đường dẫn TASK.md, các repo, branch và commit gốc. Không truyền model: reviewer luôn chạy opus. Giao thêm cùng lúc, cùng thông tin: `security-reviewer` khi task high-risk, `data-reviewer` khi `Loại:` có `data`, `ops-reviewer` khi `Loại:` có `ops`. Không đưa cho reviewer báo cáo của developer hay tóm tắt của bạn.
 
-Trong Herdr: mỗi repo một pane review, `dispatch.py <repo> review-<slug> "<TASK.md>, branch <b>, commit gốc <sha>" --template reviewer`. Mỗi agent review thêm ở trên là một pane cùng template, tên `security-<slug>`, `data-<slug>` hoặc `ops-<slug>`, câu giao việc có `lens: <tên agent>`. Mỗi pane tự review theo luật trong `~/.claude/agents/`, không gọi subagent, rồi báo về bằng `hc send`. Bạn chờ bằng `hc wait --children any` chạy nền, nên vẫn nhận tin của người dùng trong lúc chờ.
+Trong Herdr: mỗi repo và mỗi agent review thêm là một pane, theo `reference/herdr.md`.
 
 Trước khi chấp nhận một vấn đề blocker hoặc major, tự mở đúng `file:dòng` và kiểm tra nó có thật. Bỏ vấn đề không đúng với code, và ghi một dòng lý do bỏ.
 
@@ -132,6 +129,7 @@ Commit theo ~/.claude/rules/commits.md, mô tả PR theo ~/.claude/rules/pull-re
 Đặt Phase thành `done`.
 
 ## Quy tắc về chi phí và phạm vi
+- Phần lớn token nằm ở session chính chứ không ở subagent: mỗi lượt gửi lại toàn bộ ngữ cảnh. Nên: mỗi task một session; tìm kiếm rộng (nhiều file, nhiều repo) giao cho subagent `Explore` để chỉ kết luận vào ngữ cảnh chính; khi hook `context_budget` báo ngữ cảnh dài hoặc sau ĐIỂM DỪNG 2, cập nhật TASK.md rồi đề nghị người dùng `/clear` và chạy lại `/work <slug>`. Đo bằng `python3 ~/.claude/skills/retro/tokens.py --grep <slug> --days 14`.
 - Task small: không dùng subagent, không tạo TASK.md trừ khi người dùng yêu cầu.
 - Không giao việc cho agent nếu đọc hai file là trả lời được.
 - Không bao giờ mở rộng phạm vi ra ngoài "Mục tiêu và phạm vi". Ý tưởng mới ghi một dòng vào "Quyết định và bằng chứng" với chữ "Để sau:", để người dùng quyết định.

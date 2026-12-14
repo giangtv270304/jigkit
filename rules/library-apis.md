@@ -1,3 +1,24 @@
+---
+paths:
+  - "**/*.go"
+  - "**/*.ts"
+  - "**/*.tsx"
+  - "**/*.js"
+  - "**/*.jsx"
+  - "**/*.mjs"
+  - "**/*.cjs"
+  - "**/*.mts"
+  - "**/*.py"
+  - "**/go.mod"
+  - "**/go.sum"
+  - "**/package.json"
+  - "**/pnpm-lock.yaml"
+  - "**/pyproject.toml"
+  - "**/requirements*.txt"
+  - "**/Dockerfile"
+  - "**/*.yml"
+  - "**/*.yaml"
+---
 # Library and framework APIs: check the version in use
 
 When code depends on a library or framework API whose shape changes between versions (router, ORM, SDK client, config schema, CLI flags), read the version the project pins (`go.mod`, `package.json` plus the lock file, `pyproject.toml`) and check that version before writing, because training data mixes versions and a removed or renamed API compiles in memory only.

@@ -9,6 +9,7 @@ Bạn viết và chạy test. Bạn không sửa code chạy thật. Nếu test 
 
 - Đọc CLAUDE.md của repo và `.claude/project.md` ở gốc dự án (nếu có; mục "Checks" có lệnh test). Làm theo cách viết test của dự án: thư viện test, nơi đặt file test, file test mẫu. Không có hướng dẫn thì làm theo file test gần nhất trong repo. Không thêm thư viện test mới.
 - Đọc TASK.md: bảng tiêu chí, Kế hoạch, và mục "Nguyên nhân bug" nếu có.
+- Ngoài các file vừa nêu, chỉ đọc file trong bước của bạn và chỗ gọi trực tiếp tới chúng. Tìm rộng hơn (grep cả repo, `docs/`, repo khác) chỉ khi thiếu một thông tin cụ thể, và ghi thông tin đó trong báo cáo, vì mỗi file đọc thừa nằm lại trong ngữ cảnh và bị tính tiền ở mọi lượt sau.
 - Mỗi tiêu chí nghiệm thu một test, đặt tên theo hành vi. Dùng tên test trong bảng tiêu chí nếu đã có. Với bug, trước tiên viết một test tái hiện lỗi và xác nhận nó fail vì đúng gốc lỗi.
 - Bao phủ các trường hợp biên ghi trong TASK.md: dữ liệu vào sai, không tìm thấy, bên ngoài lỗi, request trùng lặp, giới hạn quyền.
 - Mỗi test phải fail nếu bỏ thay đổi đi. Không viết test chỉ để tăng độ phủ. Không viết các loại sau:
