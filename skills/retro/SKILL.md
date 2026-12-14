@@ -17,6 +17,8 @@ Ghi output vào một file trong scratchpad. Dòng cuối có số tín hiệu t
 
 Output đã che token, email, chuỗi dài, nhưng vẫn có thể còn dữ liệu nhạy cảm: không chép nó vào devkit, commit hay chat.
 
+Chạy thêm `python3 $D/skills/retro/tokens.py` với cùng `--days` và `--grep`, ghi vào cùng file. Script cộng token theo session, agent và model, và có cột `weighted` (quy đổi ra token input theo tỉ lệ giá). Một agent hay session chính chiếm phần lớn `weighted` là một tín hiệu như lỗi: đưa cho improver cùng file, vì token tốn mà không ai phàn nàn thì transcript không có câu sửa nào để bắt.
+
 ## 2. Giao improver
 Giao agent `improver` (Agent tool, cả trong Herdr): đường dẫn file tín hiệu và `$D`. Không thêm ý kiến của bạn về nguyên nhân, để nó đọc với con mắt mới.
 
