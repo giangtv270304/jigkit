@@ -42,6 +42,11 @@
     ]
   },
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/devkit/hooks/context_budget.py\"", "timeout": 10}]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -53,7 +58,10 @@
       },
       {
         "matcher": "Agent|Task",
-        "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/devkit/hooks/herdr_agent_gate.py\"", "timeout": 10}]
+        "hooks": [
+          {"type": "command", "command": "python3 \"$HOME/.claude/devkit/hooks/herdr_agent_gate.py\"", "timeout": 10},
+          {"type": "command", "command": "python3 \"$HOME/.claude/devkit/hooks/model_gate.py\"", "timeout": 10}
+        ]
       }
     ],
     "PostToolUse": [

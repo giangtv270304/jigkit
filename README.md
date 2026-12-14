@@ -73,7 +73,7 @@ Every step writes to the same `TASK.md`. Agents report `DONE`, `DONE_WITH_CONCER
 | `/review-pr` | Reviews someone else's PR in its own worktree |
 | `/research` | Sourced answers at three depths |
 | `/brainstorm` | Vague idea → decision record |
-| `/retro` | Traces session friction to rule/skill text, fixes on a `retro/<date>` branch |
+| `/retro` | Traces session friction and token cost (`skills/retro/tokens.py`: tokens per session, agent and model) to rule/skill text, fixes on a `retro/<date>` branch |
 
 ### Loaded automatically when relevant
 
@@ -94,6 +94,8 @@ Every step writes to the same `TASK.md`. Agents report `DONE`, `DONE_WITH_CONCER
 | `evidence_gate.py` | the lead stopping at Phase review/ship/done while a checked code step has no fresh PASS from `skills/work/verify_step.py` |
 | `comment-guard.sh` | new code comments that break `rules/comments.md` (doc comments only where the repo's linter demands them) |
 | `herdr_agent_gate.py` | hidden subagents inside Herdr (work runs in visible panes) |
+| `model_gate.py` | running a subagent on a cheaper model where it is not safe: never for architect or any reviewer; `sonnet` for developer only when `TASK.md` labels its files, has no trunk file and no high-risk, cross-repo, data or ops |
+| `context_budget.py` | (warns, does not block) a main session whose context passed 150k tokens, since every turn re-sends it; set `DEVKIT_CONTEXT_WARN` to change |
 | `.githooks/`, `git-local/` | secrets, IPs, denylisted names, AI files and bad commit messages reaching git |
 
 Also: 8 agents (`architect`, `tester`, `developer`, `reviewer`, `security-reviewer`, `data-reviewer`, `ops-reviewer`, `improver`), 12 rules and 2 output styles (`engineer-brief`, `plain-words`).
