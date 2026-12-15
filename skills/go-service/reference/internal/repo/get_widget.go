@@ -33,7 +33,7 @@ func (r *PostgresRepo) GetWidget(ctx context.Context, tenantID int, widgetID str
 
 	if err := pgxscan.Get(ctx, r.db, &widget, query, tenantID, widgetID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, ErrWidgetNotFound
 		}
 
 		return nil, fmt.Errorf("failed to get widget: %w", err)

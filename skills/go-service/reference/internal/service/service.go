@@ -1,18 +1,27 @@
 package service
 
 import (
+	"context"
+
 	"example.com/acme/example-service/internal/config"
 	"example.com/acme/example-service/internal/repo"
+	"github.com/andyle182810/gframework/taskqueue"
 )
 
-type Service struct {
-	cfg  *config.Config
-	repo *repo.PostgresRepo
+type TaskQueue interface {
+	Push(ctx context.Context, tasks ...taskqueue.Task) error
 }
 
-func New(cfg *config.Config, repository *repo.PostgresRepo) *Service {
+type Service struct {
+	cfg      *config.Config
+	repo     *repo.PostgresRepo
+	receipts TaskQueue
+}
+
+func New(cfg *config.Config, repository *repo.PostgresRepo, receipts TaskQueue) *Service {
 	return &Service{
-		cfg:  cfg,
-		repo: repository,
+		cfg:      cfg,
+		repo:     repository,
+		receipts: receipts,
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/shopspring/decimal"
 )
 
 type Config struct {
@@ -34,6 +35,17 @@ type Config struct {
 	PostgresHealthCheckPeriod     time.Duration `env:"POSTGRES_HEALTH_CHECK_PERIOD"      envDefault:"1m"`
 	MigrationEnabled              bool          `env:"MIGRATION_ENABLED"                 envDefault:"false"`
 	MigrationSource               string        `env:"MIGRATION_SOURCE"                  envDefault:"file://db/migrations"`
+
+	ValkeyHost     string `env:"VALKEY_HOST,required"`
+	ValkeyPort     int    `env:"VALKEY_PORT"          envDefault:"6379"`
+	ValkeyPassword string `env:"VALKEY_PASSWORD"`
+
+	NotifierURL     string        `env:"NOTIFIER_URL,required"`
+	NotifierTimeout time.Duration `env:"NOTIFIER_TIMEOUT"      envDefault:"10s"`
+
+	OrderMinAmount decimal.Decimal `env:"ORDER_MIN_AMOUNT" envDefault:"10"`
+	OrderMaxAmount decimal.Decimal `env:"ORDER_MAX_AMOUNT" envDefault:"100000"`
+	OrderFeeBps    int64           `env:"ORDER_FEE_BPS"    envDefault:"150"`
 
 	KeycloakURL            url.URL  `env:"KEYCLOAK_URL,required"`
 	KeycloakRealm          string   `env:"KEYCLOAK_REALM,required"`

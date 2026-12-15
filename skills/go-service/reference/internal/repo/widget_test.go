@@ -46,7 +46,29 @@ func TestWidgetRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("widget of another tenant returns ErrNotFound", func(t *testing.T) {
+	t.Run("rename to a label in use returns ErrDuplicateLabel", func(t *testing.T) {
+		t.Parallel()
+
+		first := repo.CreateWidgetParams{TenantID: 5, Label: "taken", CreatedBy: "andy"}
+		if _, err := widgetRepo.CreateWidget(t.Context(), first); err != nil {
+			t.Fatalf("create first widget: %v", err)
+		}
+
+		widget, err := widgetRepo.CreateWidget(t.Context(), repo.CreateWidgetParams{TenantID: 5, Label: "old", CreatedBy: "andy"})
+		if err != nil {
+			t.Fatalf("create second widget: %v", err)
+		}
+
+		if err := widgetRepo.RenameWidget(t.Context(), 5, widget.ID, "taken", "andy"); !errors.Is(err, repo.ErrDuplicateLabel) {
+			t.Errorf("rename error = %v, want ErrDuplicateLabel", err)
+		}
+
+		if err := widgetRepo.RenameWidget(t.Context(), 5, widget.ID, "free", "andy"); err != nil {
+			t.Errorf("rename to a free label: %v", err)
+		}
+	})
+
+	t.Run("widget of another tenant returns ErrWidgetNotFound", func(t *testing.T) {
 		t.Parallel()
 
 		created, err := widgetRepo.CreateWidget(t.Context(), repo.CreateWidgetParams{TenantID: 3, Label: "mine", CreatedBy: "andy"})
@@ -55,8 +77,8 @@ func TestWidgetRepo(t *testing.T) {
 		}
 
 		_, err = widgetRepo.GetWidget(t.Context(), 4, created.ID)
-		if !errors.Is(err, repo.ErrNotFound) {
-			t.Errorf("get error = %v, want ErrNotFound", err)
+		if !errors.Is(err, repo.ErrWidgetNotFound) {
+			t.Errorf("get error = %v, want ErrWidgetNotFound", err)
 		}
 	})
 }

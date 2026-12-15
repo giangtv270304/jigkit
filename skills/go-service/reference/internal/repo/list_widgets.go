@@ -34,7 +34,7 @@ func (r *PostgresRepo) ListWidgets(ctx context.Context, filter ListWidgetsFilter
 
 	args = append(args, filter.Limit, filter.Offset)
 	dataQuery := fmt.Sprintf(
-		"SELECT %s FROM widget%s ORDER BY created_at DESC LIMIT $%d OFFSET $%d",
+		"SELECT %s FROM widget%s ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d",
 		widgetColumns, where, len(args)-1, len(args),
 	)
 

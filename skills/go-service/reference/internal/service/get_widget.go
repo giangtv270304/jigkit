@@ -1,8 +1,6 @@
 package service
 
 import (
-	"errors"
-	"net/http"
 	"time"
 
 	"example.com/acme/example-service/internal/repo"
@@ -46,17 +44,17 @@ func toWidgetResponse(widget *repo.Widget) WidgetResponse {
 //	@Param			tenantId		path		int										true	"Tenant ID"
 //	@Param			widgetId		path		string									true	"Widget ID (UUID)"
 //	@Success		200				{object}	httpserver.APIResponse[WidgetResponse]	"Widget"
-//	@Failure		400				{object}	echo.HTTPError							"Invalid input"
-//	@Failure		404				{object}	echo.HTTPError							"Widget not found"
-//	@Failure		500				{object}	echo.HTTPError							"Internal server error"
+//	@Failure		400				{object}	httpserver.ErrorResponse				"Invalid input"
+//	@Failure		404				{object}	httpserver.ErrorResponse				"Widget not found"
+//	@Failure		500				{object}	httpserver.ErrorResponse				"Internal server error"
 //	@Router			/v2/tenants/{tenantId}/widgets/{widgetId} [get]
 func (s *Service) GetWidget(ctx *echo.Context, req *GetWidgetRequest) (any, *echo.HTTPError) {
 	delegator := func(
-		log zerolog.Logger,
+		_ zerolog.Logger,
 		ctx *echo.Context,
 		req *GetWidgetRequest,
 	) (*httpserver.HandlerResponse[WidgetResponse], *echo.HTTPError) {
-		handler := NewGetWidgetHandler(log, s.repo)
+		handler := NewGetWidgetHandler(s.repo)
 
 		return handler.Handle(ctx, req)
 	}
@@ -65,15 +63,11 @@ func (s *Service) GetWidget(ctx *echo.Context, req *GetWidgetRequest) (any, *ech
 }
 
 type GetWidgetHandler struct {
-	log  zerolog.Logger
 	repo *repo.PostgresRepo
 }
 
-func NewGetWidgetHandler(log zerolog.Logger, repository *repo.PostgresRepo) *GetWidgetHandler {
-	return &GetWidgetHandler{
-		log:  log,
-		repo: repository,
-	}
+func NewGetWidgetHandler(repository *repo.PostgresRepo) *GetWidgetHandler {
+	return &GetWidgetHandler{repo: repository}
 }
 
 func (h *GetWidgetHandler) Handle(
@@ -82,11 +76,7 @@ func (h *GetWidgetHandler) Handle(
 ) (*httpserver.HandlerResponse[WidgetResponse], *echo.HTTPError) {
 	widget, err := h.repo.GetWidget(ctx.Request().Context(), req.TenantID, req.WidgetID)
 	if err != nil {
-		if errors.Is(err, repo.ErrNotFound) {
-			return nil, echo.NewHTTPError(http.StatusNotFound, "widget not found")
-		}
-
-		return nil, httpserver.InternalError(err, "failed to get widget")
+		return nil, toHTTPError(err)
 	}
 
 	return httpserver.NewResponse(toWidgetResponse(widget)), nil

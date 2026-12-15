@@ -1,9 +1,6 @@
 package service
 
 import (
-	"errors"
-	"net/http"
-
 	"example.com/acme/example-service/internal/repo"
 	"github.com/andyle182810/gframework/httpserver"
 	"github.com/labstack/echo/v5"
@@ -13,7 +10,7 @@ import (
 type CreateWidgetRequest struct {
 	TenantID  int    `example:"10"          json:"tenantId"  validate:"required"`
 	Label     string `example:"Main widget" json:"label"     validate:"required,min=2,max=255"`
-	CreatedBy string `example:"andy"        json:"createdBy" validate:"required"`
+	CreatedBy string `example:"andy"        json:"createdBy" validate:"required,max=128"`
 }
 
 // CreateWidget godoc
@@ -26,9 +23,9 @@ type CreateWidgetRequest struct {
 //	@Param			X-Request-Id	header		string									true	"Request ID (UUID)"
 //	@Param			request			body		CreateWidgetRequest						true	"Widget to create"
 //	@Success		200				{object}	httpserver.APIResponse[WidgetResponse]	"Widget created"
-//	@Failure		400				{object}	echo.HTTPError							"Invalid input"
-//	@Failure		409				{object}	echo.HTTPError							"Label already used by this tenant"
-//	@Failure		500				{object}	echo.HTTPError							"Internal server error"
+//	@Failure		400				{object}	httpserver.ErrorResponse				"Invalid input"
+//	@Failure		409				{object}	httpserver.ErrorResponse				"Label already used by this tenant"
+//	@Failure		500				{object}	httpserver.ErrorResponse				"Internal server error"
 //	@Router			/v2/widgets [post]
 func (s *Service) CreateWidget(ctx *echo.Context, req *CreateWidgetRequest) (any, *echo.HTTPError) {
 	delegator := func(
@@ -68,11 +65,7 @@ func (h *CreateWidgetHandler) Handle(
 		CreatedBy: req.CreatedBy,
 	})
 	if err != nil {
-		if errors.Is(err, repo.ErrDuplicateLabel) {
-			return nil, echo.NewHTTPError(http.StatusConflict, "widget with this label already exists for tenant")
-		}
-
-		return nil, httpserver.InternalError(err, "failed to create widget")
+		return nil, toHTTPError(err)
 	}
 
 	h.log.Info().

@@ -7,7 +7,9 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("record not found")
+	ErrWidgetNotFound = errors.New("widget not found")
+	ErrOrderNotFound  = errors.New("order not found")
+	ErrDuplicateOrder = errors.New("order already exists for idempotency key")
 	ErrDuplicateLabel = errors.New("label already exists for tenant")
 )
 

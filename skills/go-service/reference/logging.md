@@ -4,18 +4,8 @@ Mục tiêu: tra được lỗi trên Grafana/Loki mà không cần đọc code.
 
 ## Cách viết
 - Dùng `h.log` (logger mà `ExecuteStandardized` truyền vào, có `handler`). Ngoài handler, nhận `zerolog.Logger` qua constructor. Không dùng logger global `log.Info()` trong code nghiệp vụ.
-- gframework (đã kiểm tra tới v1.8.0) chỉ gắn `request_id` vào dòng "Request started". `h.log` lấy logger từ context của request, nên chỉ có `request_id` khi service có middleware gắn sẵn logger đó vào context, đặt ngay sau `middleware.RequestID`. Thiếu middleware này thì log của handler không lọc được theo `request_id`. Trước khi viết log, kiểm tra repo đã có middleware đó chưa.
-  ```go
-  func ContextLogger(base zerolog.Logger) echo.MiddlewareFunc {
-  	return func(next echo.HandlerFunc) echo.HandlerFunc {
-  		return func(c *echo.Context) error {
-  			l := base.With().Str("request_id", gfmiddleware.GetRequestID(c)).Logger()
-  			c.SetRequest(c.Request().WithContext(l.WithContext(c.Request().Context())))
-  			return next(c)
-  		}
-  	}
-  }
-  ```
+- gframework (đã kiểm tra tới v1.10.3) không gắn `request_id` vào `h.log`. Muốn có thì service cần middleware `ContextLogger`, đặt ngay sau `middleware.RequestID`. Chép `internal/middleware/context_logger.go`. Thiếu middleware này thì log của handler không lọc được theo `request_id`. Trước khi viết log, kiểm tra repo đã có nó chưa.
+- `main.go` gán `zlog.Logger = logger` (`github.com/rs/zerolog/log`), vì gframework ghi log request và log lỗi qua logger global đó. Thiếu dòng này thì các log đó không có khóa `service`.
 - Log là JSON một dòng ra stdout. Không dùng `ConsoleWriter` ở môi trường chạy thật, vì bộ thu log đọc `level` từ JSON.
 - Khóa log viết snake_case: `.Str("widget_id", id).Int("tenant_id", tenantID)`.
 - `Msg` viết chữ thường, ngắn, thì quá khứ cho sự kiện: `"widget created"`, `"cache get failed"`. Gợi ý cho người vận hành đặt trong `Msg`, không đặt trong comment.
@@ -46,10 +36,12 @@ Mục tiêu: tra được lỗi trên Grafana/Loki mà không cần đọc code.
 Không log:
 - Mỗi lần đọc thành công.
 - Từng phần tử trong vòng lặp ở level Info.
-- Trong hàm repo. Repo bọc lỗi (`fmt.Errorf("get user: %w", err)`) rồi trả lên.
+- Trong hàm repo. Repo bọc lỗi (`fmt.Errorf("failed to get user: %w", err)`) rồi trả lên.
 - Cùng một lỗi ở nhiều tầng.
 
-Lỗi mà handler trả về: `httpserver.New` không bật `LogErrors` của error handler (đã kiểm tra tới v1.8.0), nên gframework **không** log lỗi đó. Handler phải tự log lỗi 5xx đúng một lần, ngay trước khi trả `httpserver.InternalError`. Lỗi 4xx do input của người gọi thì ghi Warn, hoặc không ghi.
+Lỗi mà handler trả về: xem phiên bản gframework trong `go.mod`.
+- **v1.10.0 trở lên:** gframework tự log mỗi lỗi một dòng, 4xx là Warn, 5xx là Error, có `handler`, `path`, `status_code`, `request_id` và lỗi gốc. Handler không log lại. Id nào cần để tra mà không có trong `path` thì đưa vào lúc bọc lỗi: `fmt.Errorf("failed to charge order %s: %w", orderID, err)`.
+- **Dưới v1.10.0:** gframework không log lỗi đó. Handler tự log lỗi 5xx đúng một lần, ngay trước khi trả `httpserver.InternalError`. Lỗi 4xx do input của người gọi thì ghi Warn, hoặc không ghi.
 
 ## Chọn level
 - **Error**: request thất bại vì lỗi của mình, hoặc cần người xử lý. Mỗi dòng Error phải đáng được cảnh báo.
@@ -78,7 +70,7 @@ Repo đang dùng khóa camelCase (xem "Go notes" trong `.claude/project.md`) th�
   ```go
   log := zerolog.Ctx(reqCtx).With().Str("user_id", userUUID).Logger()
   bgCtx := log.WithContext(context.WithoutCancel(reqCtx))
-  go h.service.notifier.Send(bgCtx, userUUID)
+  go h.notifier.Send(bgCtx, userUUID)
   // bên trong: zerolog.Ctx(ctx).Info().Msg("notification sent")
   ```
 - Job đưa vào taskqueue: đưa `request_id` vào payload, rồi worker gắn lại vào logger.

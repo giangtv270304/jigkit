@@ -6,17 +6,25 @@ import (
 	"os"
 
 	"example.com/acme/example-service/internal/config"
+	"example.com/acme/example-service/internal/job"
+	mw "example.com/acme/example-service/internal/middleware"
+	"example.com/acme/example-service/internal/provider/notifier"
 	"example.com/acme/example-service/internal/repo"
+	"example.com/acme/example-service/internal/scheduler"
 	"example.com/acme/example-service/internal/service"
+	"github.com/andyle182810/gframework/distlock"
 	"github.com/andyle182810/gframework/httpserver"
 	"github.com/andyle182810/gframework/jwks"
 	"github.com/andyle182810/gframework/metricserver"
 	"github.com/andyle182810/gframework/middleware"
 	"github.com/andyle182810/gframework/postgres"
 	"github.com/andyle182810/gframework/runner"
+	"github.com/andyle182810/gframework/taskqueue"
+	"github.com/andyle182810/gframework/valkey"
 	_ "github.com/joho/godotenv/autoload"
 	"github.com/labstack/echo/v5"
 	"github.com/rs/zerolog"
+	zlog "github.com/rs/zerolog/log"
 )
 
 const serviceName = "example-service"
@@ -27,6 +35,7 @@ const serviceName = "example-service"
 // .
 func main() {
 	logger := zerolog.New(os.Stdout).With().Timestamp().Str("service", serviceName).Logger()
+	zlog.Logger = logger // gframework logs requests and errors through this global
 
 	if err := run(logger); err != nil {
 		logger.Fatal().Err(err).Msg("application exited with an error")
@@ -41,7 +50,19 @@ func run(log zerolog.Logger) error {
 		return err
 	}
 
+	level, err := zerolog.ParseLevel(cfg.LogLevel)
+	if err != nil {
+		return fmt.Errorf("failed to parse log level: %w", err)
+	}
+
+	zerolog.SetGlobalLevel(level)
+
 	postgresClient, err := newPostgresClient(cfg)
+	if err != nil {
+		return err
+	}
+
+	valkeyClient, err := newValkeyClient(cfg)
 	if err != nil {
 		return err
 	}
@@ -51,14 +72,25 @@ func run(log zerolog.Logger) error {
 		return err
 	}
 
+	repository := repo.New(postgresClient)
+
+	receipts, err := newReceiptQueue(cfg, log, valkeyClient, repository)
+	if err != nil {
+		return err
+	}
+
 	app := &application{
 		cfg:     cfg,
 		log:     log,
-		service: service.New(cfg, repo.New(postgresClient)),
+		service: service.New(cfg, repository, receipts),
 		jwtAuth: jwtAuth,
 	}
 
 	runner.New(
+		runner.WithInfrastructureService(postgresClient),
+		runner.WithInfrastructureService(valkeyClient),
+		runner.WithCoreService(receipts),
+		runner.WithCoreService(scheduler.NewRecoverReceipts(log, distlock.New(valkeyClient), receipts)),
 		runner.WithCoreService(app.newMetricServer()),
 		runner.WithCoreService(app.newHTTPServer()),
 	).Run()
@@ -78,14 +110,18 @@ func (app *application) registerRoutes(root *echo.Group) {
 
 	v2 := root.Group("/v2",
 		middleware.RequestID(httpserver.RequestIDSkipper(app.cfg.HTTPSkipRequestID)),
+		mw.ContextLogger(app.log),
 		app.jwtAuth,
+		mw.RequireAllowedClient(app.cfg.KeycloakAllowedClients),
 	)
 	v2.POST("/widgets", httpserver.Wrapper(app.service.CreateWidget))
+	v2.GET("/tenants/:tenantId/widgets", httpserver.Wrapper(app.service.ListWidgets))
 	v2.GET("/tenants/:tenantId/widgets/:widgetId", httpserver.Wrapper(app.service.GetWidget))
+	v2.POST("/orders", httpserver.Wrapper(app.service.CreateOrder))
 }
 
 func (app *application) newHTTPServer() *httpserver.Server {
-	svr := httpserver.New(&httpserver.Config{
+	svr := httpserver.New(&httpserver.Config{ //nolint:exhaustruct // gframework fills the rest with defaults
 		Host:         app.cfg.HTTPServerHost,
 		Port:         app.cfg.HTTPServerPort,
 		EnableCors:   app.cfg.HTTPEnableCORS,
@@ -101,7 +137,7 @@ func (app *application) newHTTPServer() *httpserver.Server {
 }
 
 func (app *application) newMetricServer() *metricserver.Server {
-	return metricserver.New(&metricserver.Config{
+	return metricserver.New(&metricserver.Config{ //nolint:exhaustruct // gframework fills the rest with defaults
 		Host:         app.cfg.MetricServerHost,
 		Port:         app.cfg.MetricServerPort,
 		ReadTimeout:  app.cfg.MetricServerReadTimeout,
@@ -119,6 +155,38 @@ func newJWTAuth(cfg *config.Config) (echo.MiddlewareFunc, error) {
 	}
 
 	return middleware.JWT(keyFunc), nil
+}
+
+func newValkeyClient(cfg *config.Config) (*valkey.Valkey, error) {
+	client, err := valkey.New(&valkey.Config{ //nolint:exhaustruct // gframework fills the rest with defaults
+		Host:     cfg.ValkeyHost,
+		Port:     cfg.ValkeyPort,
+		Password: cfg.ValkeyPassword,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize valkey client: %w", err)
+	}
+
+	return client, nil
+}
+
+func newReceiptQueue(
+	cfg *config.Config,
+	log zerolog.Logger,
+	valkeyClient *valkey.Valkey,
+	repository *repo.PostgresRepo,
+) (*taskqueue.Queue, error) {
+	sender := notifier.New(cfg.NotifierURL, cfg.NotifierTimeout)
+
+	queue, err := taskqueue.New(valkeyClient, job.SendReceiptQueue, job.NewSendReceipt(log, repository, sender),
+		taskqueue.WithExecTimeout(job.SendReceiptTimeout),
+		taskqueue.WithBufferSize(job.SendReceiptBuffer),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize receipt queue: %w", err)
+	}
+
+	return queue, nil
 }
 
 func newPostgresClient(cfg *config.Config) (*postgres.Postgres, error) {

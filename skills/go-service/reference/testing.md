@@ -1,5 +1,8 @@
 # Test (go-service)
 
+- Package nghiệp vụ (`internal/pricing`): bảng test thuần Go, không database, không fake. Mọi nhánh của quy tắc test ở đây; test handler chỉ cần một ca cho mỗi status trả về.
+- Job: gọi thẳng `Execute` với task do `New...Task` tạo, database thật, provider là fake (`internal/job/send_receipt_test.go`).
+- Client của provider: `httptest.NewServer`, kiểm tra đúng đường dẫn, đúng body và lỗi trả về (`internal/provider/notifier/client_test.go`).
 - Repo và handler test trên Postgres thật chạy trong Docker: `testutil.NewPostgres(t)` (chép `reference/internal/testutil/postgres.go`). Helper tự chạy mọi migration. Test này bị bỏ qua khi chạy `go test -short`.
 - Nhà cung cấp bên ngoài (KMS, nhà phát hành thẻ, nhà cung cấp KYC...) gọi qua interface đặt trong `internal/provider/<tên>`. Test dùng một fake viết tay, không dùng thư viện mock.
 - Package test tên `<pkg>_test` (linter `testpackage`). Mọi test và subtest gọi `t.Parallel()`.

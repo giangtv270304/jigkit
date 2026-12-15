@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func (r *PostgresRepo) RenameWidget(ctx context.Context, tenantID int, widgetID, label, updatedBy string) error {
@@ -17,7 +19,7 @@ func (r *PostgresRepo) RenameWidget(ctx context.Context, tenantID int, widgetID,
 			return err
 		}
 
-		const updateQuery = `UPDATE widget SET label = $3, updated_by = $4 WHERE tenant_id = $1 AND id = $2`
+		const updateQuery = `UPDATE widget SET label = $3, updated_by = $4, updated_at = NOW() WHERE tenant_id = $1 AND id = $2`
 
 		_, err := dbTx.Exec(ctx, updateQuery, tenantID, widgetID, label, updatedBy)
 
@@ -25,7 +27,12 @@ func (r *PostgresRepo) RenameWidget(ctx context.Context, tenantID int, widgetID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return ErrWidgetNotFound
+		}
+
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
+			return ErrDuplicateLabel
 		}
 
 		return fmt.Errorf("failed to rename widget: %w", err)

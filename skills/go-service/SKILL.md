@@ -1,28 +1,46 @@
 ---
 name: go-service
-description: Quy ước bắt buộc khi viết hoặc sửa code Go trong một backend service. Gồm thư viện được dùng, cách tổ chức file, mẫu handler/repo/test, cách xử lý lỗi, log, SQL, migration và các bẫy của linter. Dùng trước khi viết bất kỳ file .go nào, khi thêm endpoint, query, migration, test, hoặc khi tạo service Go mới.
+description: Quy ước bắt buộc khi viết hoặc sửa code Go trong một backend service. Gồm quy tắc chung cho mọi repo, khung thư mục tối thiểu và phần thêm theo nghiệp vụ, mẫu endpoint/repo/provider/job/test, cách xử lý lỗi, log, SQL, migration và các bẫy của linter. Dùng trước khi viết bất kỳ file .go nào, khi thêm endpoint, query, migration, test, hoặc khi tạo service Go mới.
 ---
 
 # go-service: cách viết một backend service bằng Go
 
-Skill này là quy ước cứng. Code mẫu nằm trong `reference/` cạnh file này. Code mẫu đã build, chạy test trên Postgres thật và qua `golangci-lint` v1.64.8 với một cấu hình chặt. **Chép cấu trúc của code mẫu, đừng tự nghĩ ra cấu trúc mới.**
+Mỗi repo có nghiệp vụ riêng, nên skill này **cố định quy tắc, không cố định cây thư mục**. Có 3 lớp:
 
-| Cần viết | Chép từ |
-|---|---|
-| Endpoint (request, response, swag, handler) | `reference/internal/service/create_widget.go`, `get_widget.go` |
-| Response và hàm chuyển sang response dùng chung | trong `reference/internal/service/get_widget.go`; `create_widget.go` lấy ra dùng |
-| Service gốc | `reference/internal/service/service.go` |
-| Repo: struct, lỗi chung | `reference/internal/repo/repo.go` |
-| Query lấy một dòng / thêm dòng / danh sách có lọc / transaction | `reference/internal/repo/get_widget.go`, `create_widget.go`, `list_widgets.go`, `rename_widget.go` |
-| Struct của bảng và danh sách cột | trong `reference/internal/repo/get_widget.go`; các file query khác lấy ra dùng |
-| Config | `reference/internal/config/config.go` |
-| main.go: nối mọi thứ, route | `reference/main.go` |
-| Migration | `reference/db/migrations/000001_create_widget_table.*.sql` |
-| Test repo, test handler, helper Postgres | `reference/internal/repo/widget_test.go`, `reference/internal/service/get_widget_test.go`, `reference/internal/testutil/postgres.go` |
+1. **Bắt buộc** ở mọi repo: 5 quy tắc ngay dưới đây, và các mục 3 tới 12.
+2. **Khung tối thiểu**: `main.go`, `internal/config`, cộng `internal/service` nếu có API và `internal/repo` nếu có database.
+3. **Thêm khi cần**: package đặt tên theo nghiệp vụ của repo (mục 2).
 
-"widget" chỉ là tên giả. Đổi thành tên thật của tài nguyên.
+Năm quy tắc bắt buộc:
 
-**Repo đã có sẵn code:** có 3 quy ước mà mỗi repo đang làm một kiểu: khóa log, cách báo "không tìm thấy", và cách bọc lỗi. Ví dụ có repo dùng khóa log camelCase; có repo trả `(nil, false, nil)` và bọc lỗi ngắn (`"get card: %w"`). Mục "Go notes" trong `.claude/project.md` của dự án ghi repo nào theo kiểu nào, nếu có. Với 3 quy ước này, code mới theo kiểu mà **đa số code của repo đó** đang dùng, để một repo không bị trộn hai kiểu. Đếm nhanh bằng grep trước khi viết, ví dụ `grep -rc 'nil, false, nil' internal/repo`. Nói ra lựa chọn này khi bàn giao. Repo mới thì theo skill. Mọi quy ước khác theo skill. Không sửa code cũ cho giống skill, trừ khi người dùng yêu cầu.
+1. **Gọi một chiều.** Endpoint và job gọi nghiệp vụ, repo, provider. Không gọi ngược. Package nghiệp vụ không import echo, `httpserver`, `repo` hay `provider`.
+2. **Một file một việc, tên file nói việc đó.** Một endpoint một file, một query một file.
+3. **`Handle` đọc như mục lục.** Mỗi bước một lời gọi có tên, lỗi thì return ngay, dài khoảng 40 dòng trở xuống (mục 3).
+4. **Lỗi đổi sang HTTP ở một chỗ**, trong `toHTTPError` (mục 4).
+5. **Handler chỉ nhận thứ nó dùng.** Không có `baseHandler` hay struct chung chứa mọi client.
+
+## Muốn thêm gì thì chép mảnh nào
+
+Mỗi mẫu trong `reference/` là một mảnh rời. Chép đúng mảnh cần, không dựng cả service cho giống. Mẫu đã build, test trên Postgres thật và qua lint chặt với gframework v1.10.3. "widget", "order", "pricing", "notifier" là tên giả: đổi thành tên thật.
+
+| Muốn thêm | Tạo file | Chép từ `reference/` |
+|---|---|---|
+| Endpoint đơn giản | `internal/service/<động_từ>_<vật>.go` | `internal/service/get_widget.go`, `create_widget.go` |
+| Endpoint nhiều bước | như trên | `internal/service/create_order.go` |
+| Endpoint danh sách, có phân trang | như trên | `internal/service/list_widgets.go` |
+| Lỗi mới trả cho người gọi | thêm một `case` | `internal/service/errors.go` |
+| Query | `internal/repo/<động_từ>_<vật>.go` | `internal/repo/get_widget.go`, `create_widget.go`, `list_widgets.go`; transaction: `rename_widget.go` |
+| Quy tắc nghiệp vụ | `internal/<nghiệp vụ>/` | `internal/pricing/pricing.go` |
+| Hệ thống bên ngoài | `internal/provider/<tên>/client.go` | `internal/provider/notifier/client.go` |
+| Việc chạy nền | `internal/job/<động_từ>_<vật>.go` | `internal/job/send_receipt.go`; đọc `jobs.md` |
+| Việc chạy theo lịch | `internal/scheduler/<động_từ>_<vật>.go` | `internal/scheduler/recover_receipts.go`; đọc `jobs.md` |
+| Middleware | `internal/middleware/<tên>.go` | `internal/middleware/require_allowed_client.go` |
+| Bảng hoặc cột | `db/migrations/` | `db/migrations/` |
+| Biến môi trường | `internal/config/config.go`, `.env.example` | `internal/config/config.go` |
+| Service mới | khung tối thiểu ở mục 2 | đọc `new-service.md` |
+| Test | `<file>_test.go` cạnh file đó | file `_test.go` cùng tên, `internal/testutil/postgres.go` |
+
+**Repo đã có sẵn code:** đọc `reference/existing-repo.md`. Tóm tắt: giữ cấu trúc của repo, 5 quy tắc trên chỉ áp dụng cho code mới, xem phiên bản gframework trong `go.mod` trước khi xử lý lỗi.
 
 ## 1. Thư viện
 
@@ -30,13 +48,13 @@ Chỉ dùng các thư viện sau. Muốn thêm thư viện khác thì hỏi ngư
 
 | Việc | Thư viện |
 |---|---|
-| HTTP server, route, middleware, phân trang, lỗi HTTP, runner, metric | `github.com/andyle182810/gframework` (`httpserver`, `middleware`, `runner`, `metricserver`, `jwks`, `keycloak`) |
+| HTTP server, route, middleware, phân trang, lỗi HTTP, runner, metric | `github.com/andyle182810/gframework` (`httpserver`, `middleware`, `runner`, `metricserver`, `jwks`, `keycloak`). Repo mới: v1.10.3 trở lên, cần Go 1.27.5 |
 | Web framework | `github.com/labstack/echo/v5` (repo cũ có thể còn echo v4: giữ nguyên bản đang dùng) |
 | Postgres | `gframework/postgres` (pgx v5 bên dưới) + `github.com/georgysavva/scany/v2/pgxscan` |
 | Mã lỗi Postgres | `github.com/jackc/pgerrcode` + `pgconn.PgError` |
 | Migration | golang-migrate, file trong `db/migrations` |
 | Cache, khóa phân tán | `gframework/valkey`, `gframework/distlock` |
-| Hàng đợi việc chạy nền | `gframework/taskqueue` |
+| Hàng đợi việc chạy nền | `gframework/taskqueue` (repo đang dùng thư viện khác, ví dụ asynq: giữ nguyên) |
 | Gọi HTTP ra ngoài | `gframework/httpclient` |
 | Config | `github.com/caarlos0/env/v11` + `github.com/joho/godotenv/autoload` |
 | Log | `github.com/rs/zerolog` |
@@ -49,56 +67,109 @@ Không thêm HTTP framework, ORM, query builder hay thư viện log khác.
 
 ## 2. Cách tổ chức file
 
+Khung tối thiểu:
+
 ```
-main.go                      nối mọi thứ: config, client, repo, service, route, runner
-internal/config/config.go    một struct Config, đọc env
-internal/repo/repo.go        PostgresRepo, New, các lỗi chung (ErrNotFound...)
-internal/repo/<hành_động>.go một hàm public cho mỗi file: get_widget.go, create_widget.go, list_widgets.go
-                             struct của bảng và const danh sách cột nằm ngay trong file query chính (get_widget.go)
-internal/service/service.go  Service, New
-internal/service/<hành_động>.go  một endpoint cho mỗi file: create_widget.go
-                             response dùng chung nằm trong file endpoint chính (get_widget.go)
-internal/model/<tên>.go      chỉ khi một struct mang cả tag json và tag db (xem mục 7)
-internal/cache/<tên>_cache.go    một struct cho mỗi loại cache Valkey
-internal/provider/<tên>/     một client cho mỗi hệ thống bên ngoài, kèm interface để test
-internal/middleware/         middleware riêng của service
-internal/job/                việc chạy nền (taskqueue)
-internal/testutil/           helper cho test (Postgres trong Docker, fake)
-db/migrations/               NNNNNN_<tên>.up.sql và .down.sql
-apispec/                     do swag sinh ra, không sửa tay
+main.go              nối mọi thứ: config, client, repo, service, route, runner
+internal/config/     một struct Config, đọc env
+internal/service/    nếu có API: service.go, errors.go, mỗi endpoint một file
+internal/repo/       nếu có database: repo.go (struct gốc và các lỗi Err...), mỗi query một file
+db/migrations/       nếu có database
 ```
 
-- Tên file: snake_case, bắt đầu bằng động từ: `create_widget.go`, `rotate_api_key.go`, `list_widgets.go`.
-- Tên hàm và type theo tên file: `CreateWidget`, `CreateWidgetRequest`, `CreateWidgetHandler`, `NewCreateWidgetHandler`.
-- Một package cho một lớp. Không tạo package `utils`, `helpers` hay `common`. Hàm nhỏ dùng chung đặt trong file đang dùng nó nhiều nhất (ví dụ `get_widget.go`), không tách file riêng.
+Thêm khi có lý do, không tạo sẵn thư mục rỗng:
+
+| Khi nào | Thêm |
+|---|---|
+| Quy tắc có tính tiền, đổi trạng thái, hoặc hai nơi cùng dùng | `internal/<nghiệp vụ>/`, ví dụ `pricing`, `subscription` |
+| Gọi hệ thống bên ngoài | `internal/provider/<tên>/`, kèm interface để test |
+| Việc chạy nền từ hàng đợi | `internal/job/` |
+| Việc chạy theo lịch | `internal/scheduler/` |
+| Cache Valkey | `internal/cache/<tên>_cache.go` |
+| Middleware riêng | `internal/middleware/` |
+| Struct mang cả tag `json` và `db` | `internal/model/<tên>.go` (mục 7) |
+| Helper cho test | `internal/testutil/` |
+| Việc riêng của repo mà bảng này không có (proxy, chữ ký, khóa thẻ...) | `internal/<tên việc>/`. Tên nói nó làm gì |
+
+Đặt tên:
+
+- File: snake_case, bắt đầu bằng động từ: `create_widget.go`, `rotate_api_key.go`. Type và hàm theo tên file: `CreateWidget`, `CreateWidgetRequest`, `CreateWidgetHandler`, `NewCreateWidgetHandler`. Package nghiệp vụ thì đặt tên file theo khái niệm: `pricing.go`.
+- Không tạo package `utils`, `helpers` hay `common`.
+- Hàm phụ vài dòng để trong file đang dùng nó nhiều nhất, không tách file riêng. Quy tắc nghiệp vụ thì ngược lại: không để trong file của một endpoint cho endpoint khác mượn.
+
+Khi repo lớn lên, tách theo **nghiệp vụ**, không tách theo loại kỹ thuật: `service/card/`, `service/deposit/`, không phải `service/handlers/`, `service/validators/`. Dấu hiệu nên tách: một nghiệp vụ có khoảng 15 file trở lên và ít dùng chung với phần còn lại. Đây là gợi ý, không phải luật. Mỗi package tách ra có `service.go` và `errors.go` riêng. Tách repo đang chạy là một task riêng, hỏi người dùng trước.
 
 ## 3. Endpoint (handler)
 
-Mỗi endpoint là một file trong `internal/service/`, gồm theo thứ tự:
-1. `XRequest`: tag `json` (body), `param` (path), `query` (query string), `validate`, `example`. Tag xếp theo bảng chữ cái và thẳng cột (linter `tagalign` bắt lỗi này). Tên viết theo mục "Cách viết tên" bên dưới, và khối swag dùng đúng các tên đó.
-2. Khối swag `// X godoc`. `@Router` phải khớp đúng route trong `main.go`, kể cả `/v2`.
-3. `func (s *Service) X(ctx *echo.Context, req *XRequest) (any, *echo.HTTPError)`: chỉ tạo `delegator` rồi gọi `httpserver.ExecuteStandardized(ctx, req, "X", delegator)`. Không đặt logic ở đây.
-4. `XHandler` struct, `NewXHandler`, và `Handle`. Logic nằm trong `Handle` và các method riêng của handler.
-5. Thành công: `return httpserver.NewResponse(resp), nil`. Có phân trang: `httpserver.NewPaginatedResponse(resp, httpserver.NewPagination(page, pageSize, total))`, với `page, pageSize, offset := httpserver.NormalizePage(req.Page, req.PageSize)`.
+Mỗi endpoint là một file, gồm theo thứ tự:
+
+1. `XRequest`: tag `json` (body), `param` (path), `query` (query string), `validate`, `example`. Tag xếp theo bảng chữ cái và thẳng cột (linter `tagalign`).
+2. Khối swag `// X godoc`. `@Router` khớp đúng route trong `main.go`, kể cả `/v2`. Lỗi ghi là `{object} httpserver.ErrorResponse`; gframework dưới v1.7.0 chưa có type này thì ghi `echo.HTTPError`.
+3. `func (s *Service) X(ctx *echo.Context, req *XRequest) (any, *echo.HTTPError)`: chỉ lấy đúng thứ handler cần ra khỏi `s`, tạo `delegator` rồi gọi `httpserver.ExecuteStandardized(ctx, req, "X", delegator)`. Không đặt logic ở đây.
+4. `XHandler`, `NewXHandler` và `Handle`.
 
 Route đăng ký trong `main.go`: `v2.POST("/widgets", httpserver.Wrapper(app.service.CreateWidget))`.
+
+### `Handle` đọc như mục lục
+
+```go
+quote, err := pricing.NewQuote(amount, h.rule)
+if err != nil {
+	return nil, toHTTPError(err)
+}
+
+order, err := h.saveOrder(reqCtx, req, quote)
+if err != nil {
+	return nil, toHTTPError(err)
+}
+
+h.enqueueReceipt(reqCtx, order, middleware.GetRequestID(ctx))
+
+return httpserver.NewResponse(toOrderResponse(order)), nil
+```
+
+- Bước có nhiều hơn một lời gọi thì thành method riêng của handler, đặt tên theo việc nó làm. Bước chỉ là một lời gọi thì gọi thẳng, không bọc thêm.
+- Luồng chính không thụt lề: gặp lỗi thì return, không dùng `else`.
+- Các bước trả `error` thường, không trả `*echo.HTTPError`, để job cũng dùng lại được.
+- Bước được phép hỏng mà request vẫn thành công (gửi biên nhận, báo tin) thì không trả lỗi. Nó tự log lỗi kèm việc cần làm tiếp.
+
+Có phân trang: `page, pageSize, offset := httpserver.NormalizePage(req.Page, req.PageSize)`, rồi `httpserver.NewPaginatedResponse(resp, httpserver.NewPagination(page, pageSize, total))`.
+
+### Endpoint tạo đơn hoặc chuyển tiền
+
+- **Có `idempotencyKey`** (gửi lại cùng một request vẫn chỉ tạo một kết quả). Client bị timeout sẽ gửi lại, và thiếu khóa này thì có hai đơn. Cần unique index `(tenant_id, idempotency_key)`. Gửi lại đúng request thì trả đơn cũ; cùng khóa mà khác nội dung thì trả 409. Mẫu: `create_order.go` và test `TestCreateOrderTwice`.
+- **Số tiền trong request là `string`**, tag `validate:"required,numeric,max=24"`, rồi đổi sang `decimal.Decimal` bằng hàm như `pricing.ParseAmount`. Không dùng `decimal.Decimal` trong struct request: validator của gframework đổi nó sang `float64` trước khi handler chạy, nên handler không kịp kiểm tra giá trị lạ.
+- Có mức tối thiểu và tối đa cho số tiền.
 
 ### Cách viết tên
 
 Tên trong API do service cung cấp viết camelCase; mọi thứ nội bộ (database, tag `db`, khóa log, khóa Redis, tên file) viết snake_case; dữ liệu bên ngoài theo đúng bên đó; API đang chạy giữ nguyên tên. Bảng đầy đủ và cách dùng `//nolint:tagliatelle`: `reference/naming.md`.
 
-Tenant và user: với API mà tenant gọi qua gateway, lấy tenant từ middleware/JWT, không bao giờ lấy từ body. Với API nội bộ chỉ service khác gọi (Keycloak JWT + danh sách client được phép), tenant có thể nằm trong request.
+Tenant và user: với API mà tenant gọi qua gateway, lấy tenant từ middleware/JWT, không bao giờ lấy từ body. Với API nội bộ chỉ service khác gọi (Keycloak JWT + danh sách client được phép), tenant có thể nằm trong request, như code mẫu.
 
 ## 4. Lỗi
 
-- Lỗi chung của repo khai báo trong `repo/repo.go`: `ErrNotFound`, `ErrDuplicateLabel`... Mọi lỗi so sánh được phải là biến `Err...` khai báo sẵn (linter `err113`). Không `errors.New` ngay trong câu `return`.
-- Repo không tìm thấy dòng: trả `ErrNotFound`. Không để `pgx.ErrNoRows` lọt ra ngoài repo.
+Lỗi đi qua ba tầng:
+
+| Tầng | Làm gì |
+|---|---|
+| Repo, nghiệp vụ, provider | Trả `error` thường. Không biết gì về HTTP |
+| `Handle` | `return nil, toHTTPError(err)`. Không tự chọn status |
+| gframework | Tạo response và log lỗi (từ v1.10.0) |
+
+`toHTTPError` nằm trong `internal/service/errors.go`, là bảng duy nhất đổi lỗi sang HTTP. Lỗi không có trong bảng thành 500.
+
+- **Tạo lỗi HTTP bằng `httpserver.NotFoundError`, `ConflictError`, `BadRequestError`, `ForbiddenError`, `InternalError`...** Không dùng `echo.NewHTTPError`. Kiểu `*echo.HTTPError` chỉ còn ở chữ ký hàm, vì `httpserver.Wrapper` bắt buộc.
+- **Luôn truyền thông điệp thứ hai**, là câu tiếng Anh cố định, chữ thường: `httpserver.NotFoundError(err, "widget not found")`. Thiếu nó thì gframework trả `err.Error()` cho người gọi và lộ chi tiết bên trong (4xx ở mọi phiên bản, 5xx ở v1.4.4 trở xuống). Không đưa `err.Error()` vào thông điệp.
+- **Log lỗi trả về: xem phiên bản gframework trong `go.mod`.**
+  - v1.10.0 trở lên: gframework tự log, 4xx là Warn, 5xx là Error, kèm lỗi gốc và `request_id`. Handler **không** log lại. `main.go` phải gán `zlog.Logger = logger`, vì gframework ghi qua logger global đó.
+  - Dưới v1.10.0: gframework không log. Handler tự log lỗi 5xx đúng một lần, theo mẫu `fail` trong `reference/existing-repo.md`.
+- Mã không có hàm riêng (402, 429, 502...) thì dùng `httpserver.HTTPError(http.StatusTooManyRequests, err, "too many requests")`.
+- Middleware chạy trước handler nên không dùng `toHTTPError`. Nó trả thẳng `httpserver.UnauthorizedError`, `ForbiddenError`...
+- Lỗi so sánh được là biến `Err...` khai báo sẵn (linter `err113`). Không `errors.New` ngay trong câu `return`. Lỗi của repo nằm trong `repo/repo.go`, lỗi nghiệp vụ nằm trong package nghiệp vụ.
+- Lỗi "không tìm thấy" đặt tên theo đối tượng: `ErrWidgetNotFound`, `ErrOrderNotFound`. Một `ErrNotFound` chung thì endpoint đọc hai bảng không biết thiếu cái nào. Repo cũ đã dùng kiểu khác thì theo repo đó. Không để `pgx.ErrNoRows` lọt ra ngoài repo.
 - Vi phạm unique: bắt bằng `errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation`, trả lỗi riêng (`ErrDuplicateLabel`).
-- Bọc lỗi: `fmt.Errorf("failed to <động từ> <vật>: %w", err)`. Ví dụ `"failed to create widget: %w"`. Luôn dùng `%w`. So sánh bằng `errors.Is` / `errors.As`.
-- Trong handler:
-  - lỗi do người gọi: `echo.NewHTTPError(http.StatusBadRequest|NotFound|Conflict|Forbidden, "thông điệp chữ thường")`,
-  - lỗi của mình (5xx): `httpserver.InternalError(err, "failed to create widget")`. **Luôn truyền thông điệp thứ hai.** Nếu thiếu, gframework trả `err.Error()` cho người gọi và làm lộ chi tiết bên trong. gframework không log lỗi mà handler trả về (`LogErrors` không được bật), nên handler log lỗi gốc đúng một lần, bằng `h.log.Error().Err(err)`, ngay trước khi trả lỗi.
-  - không bao giờ đưa `err.Error()` vào thông điệp trả về.
+- Bọc lỗi: `fmt.Errorf("failed to <động từ> <vật>: %w", err)`. Luôn dùng `%w`. So sánh bằng `errors.Is` / `errors.As`.
 - Không `panic` trong code xử lý request. Không bỏ qua lỗi bằng `_ =`, trừ khi có comment giải thích vì sao.
 
 ## 5. Log
@@ -107,11 +178,11 @@ Dùng `h.log` trong handler, `zerolog.Logger` qua constructor ngoài handler. Kh
 
 ## 6. Repo và SQL
 
-SQL viết tay trong `const query`, tham số `$1..$n`; không `SELECT *`, không `RETURNING *`; lọc tenant ngay trong `WHERE`; nhiều lệnh ghi cùng thành bại thì dùng transaction. Chi tiết: `reference/sql.md`.
+SQL viết tay trong `const query`, tham số `$1..$n`; không `SELECT *`, không `RETURNING *`; lọc tenant ngay trong `WHERE`; nhiều lệnh ghi cùng thành bại thì dùng transaction. Repo chỉ đọc và ghi dữ liệu, không tính phí hay quyết định trạng thái. Chi tiết: `reference/sql.md`.
 
 ## 7. Model, config, main
 
-Struct chỉ có tag `db` nằm trong `repo`; struct mang cả `json` và `db` nằm trong `internal/model`. Không trả struct bảng thẳng ra API. Config là một struct, secret dùng `,required`, mỗi biến mới có trong `.env.example`. `main.go` theo `reference/main.go`. **Bẫy:** luôn điền đủ mọi trường của `postgres.Config` (`HealthCheckPeriod: 0` làm panic). Chi tiết: `reference/models-config.md`.
+Struct chỉ có tag `db` nằm trong `repo`; struct mang cả `json` và `db` nằm trong `internal/model`. Không trả struct bảng thẳng ra API. Config là một struct, secret dùng `,required`, mỗi biến mới có trong `.env.example`. Chỉ `main.go` và các method của `Service` biết cả `Config`; handler, package nghiệp vụ và provider nhận đúng giá trị cần. **Bẫy:** luôn điền đủ mọi trường của `postgres.Config` (`HealthCheckPeriod: 0` làm panic). Chi tiết: `reference/models-config.md`.
 
 ## 8. Migration
 
@@ -119,11 +190,11 @@ Không bao giờ sửa migration đã merge; `down.sql` đảo ngược đúng `
 
 ## 9. Test
 
-Repo và handler test trên Postgres thật (`testutil.NewPostgres(t)`), nhà cung cấp ngoài dùng fake viết tay, mọi test gọi `t.Parallel()`. Mỗi endpoint có ít nhất: thành công, lỗi do người gọi, sai tenant. Chi tiết: `reference/testing.md`.
+Package nghiệp vụ test bằng bảng, không cần Docker. Repo, handler và job test trên Postgres thật (`testutil.NewPostgres(t)`), nhà cung cấp ngoài dùng fake viết tay, mọi test gọi `t.Parallel()`. Mỗi endpoint có ít nhất: thành công, lỗi do người gọi, sai tenant. Chi tiết: `reference/testing.md`.
 
 ## 10. Linter: những lỗi AI hay mắc
 
-Lint theo cấu hình của chính repo đó, đúng phiên bản golangci-lint (`version: "2"` hoặc không có cấu hình thì v2, cấu hình cũ thì v1.64.8). Code mới phải qua lint của repo; không bật thêm linter cho repo cũ. Viết theo kiểu chặt luôn an toàn. Danh sách lỗi hay mắc và cách chạy đúng phiên bản: `reference/linters.md`.
+Lint theo cấu hình của chính repo đó, đúng phiên bản golangci-lint. Code mới phải qua lint của repo; không bật thêm linter cho repo cũ. Repo mới chép `reference/golangci.yaml` thành `.golangci.yaml` (v2). Viết theo kiểu chặt luôn an toàn. Danh sách lỗi hay mắc và cách chọn phiên bản: `reference/linters.md`.
 
 ## 11. Comment
 
@@ -136,4 +207,4 @@ Mặc định không viết comment. Theo ~/.claude/rules/comments.md: lý do c�
 3. Handler hoặc khối swag thay đổi: chạy `make api-doc`, và kiểm tra `@Router` khớp route.
 4. Có biến môi trường mới: đã thêm vào `.env.example` và `config.go`.
 5. Có migration mới: có cả `up` và `down`, và đã chạy thử `make migrate-up-local` nếu có database trên máy.
-6. Đọc lại diff: không có secret trong log, không có `SELECT *`, không có `err.Error()` trả cho người gọi, không có comment nào trượt bài kiểm tra trong .claude/rules/comments.md.
+6. Đọc lại diff theo 5 quy tắc ở đầu file. Ngoài ra: không có secret trong log, không có `SELECT *`, không có `err.Error()` trả cho người gọi, lỗi 5xx được log đúng một lần, không có comment nào trượt bài kiểm tra trong ~/.claude/rules/comments.md.

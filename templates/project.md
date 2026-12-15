@@ -27,8 +27,8 @@ Which skill or document holds the coding conventions.
 - <language>: <path to conventions doc>
 
 ## Go notes
-Per repo, which style it already uses for log keys, "not found" and error wrapping, and which golangci-lint config (skill `go-service`).
-- <repo>: log keys snake_case | camelCase; not found `(nil, false, nil)` | `ErrNotFound`; lint v1 | v2
+Per repo, which style it already uses for log keys, "not found" and error wrapping, which golangci-lint config, and any folder layout of its own (skill `go-service`).
+- <repo>: log keys snake_case | camelCase; not found `(nil, false, nil)` | `ErrNotFound` | `Err<Thing>NotFound`; lint v1 | v2; gframework version
 
 ## Project trunk
 Files, services or data that are always "thân" (read line by line) in this project, on top of ~/.claude/rules/review-levels.md.

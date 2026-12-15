@@ -20,7 +20,7 @@ func TestGetWidget(t *testing.T) {
 	t.Parallel()
 
 	widgetRepo := repo.New(testutil.NewPostgres(t))
-	svc := service.New(&config.Config{}, widgetRepo) //nolint:exhaustruct // handler under test reads no config
+	svc := service.New(&config.Config{}, widgetRepo, nil) //nolint:exhaustruct // handler under test reads no config
 
 	created, err := widgetRepo.CreateWidget(t.Context(), repo.CreateWidgetParams{TenantID: 7, Label: "main", CreatedBy: "andy"})
 	if err != nil {
