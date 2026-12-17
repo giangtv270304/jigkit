@@ -9,7 +9,7 @@ Mỗi repo có nghiệp vụ riêng, nên skill này **cố định quy tắc, k
 
 1. **Bắt buộc** ở mọi repo: 5 quy tắc ngay dưới đây, và các mục 3 tới 12.
 2. **Khung tối thiểu**: `main.go`, `internal/config`, cộng `internal/service` nếu có API và `internal/repo` nếu có database.
-3. **Thêm khi cần**: package đặt tên theo nghiệp vụ của repo (mục 2).
+3. **Thêm khi cần**: một package nghiệp vụ cho cả service (mục 2).
 
 Năm quy tắc bắt buộc:
 
@@ -30,7 +30,7 @@ Mỗi mẫu trong `reference/` là một mảnh rời. Chép đúng mảnh cần
 | Endpoint danh sách, có phân trang | như trên | `internal/service/list_widgets.go` |
 | Lỗi mới trả cho người gọi | thêm một `case` | `internal/service/errors.go` |
 | Query | `internal/repo/<động_từ>_<vật>.go` | `internal/repo/get_widget.go`, `create_widget.go`, `list_widgets.go`; transaction: `rename_widget.go` |
-| Quy tắc nghiệp vụ | `internal/<nghiệp vụ>/` | `internal/pricing/pricing.go` |
+| Quy tắc nghiệp vụ | `internal/<tên chính của service>/<khái niệm>.go`, thêm file vào package đã có | `internal/pricing/pricing.go` |
 | Hệ thống bên ngoài | `internal/provider/<tên>/client.go` | `internal/provider/notifier/client.go` |
 | Việc chạy nền | `internal/job/<động_từ>_<vật>.go` | `internal/job/send_receipt.go`; đọc `jobs.md` |
 | Việc chạy theo lịch | `internal/scheduler/<động_từ>_<vật>.go` | `internal/scheduler/recover_receipts.go`; đọc `jobs.md` |
@@ -77,11 +77,17 @@ internal/repo/       nếu có database: repo.go (struct gốc và các lỗi Er
 db/migrations/       nếu có database
 ```
 
+`internal/service` chỉ chứa handler, `service.go`, `errors.go` và test. Nghiệp vụ (apply, hoàn tiền, xử lý event của webhook, mã dùng một lần...) để ở package nghiệp vụ, vì job cũng cần gọi. Với repo có sẵn, luật này áp dụng cho file mới. Kế hoạch liệt kê file cũng theo luật này. Hook `verify_before_stop` chặn file mới trong `internal/service` không có handler.
+
+**Mặc định một package nghiệp vụ cho cả service**, tên là thứ service đó quản lý (`internal/card`), mỗi khái niệm một file (`apply.go`, `deposit.go`, `event.go`). Thêm nghiệp vụ là thêm file, không thêm folder, vì nhiều folder nhỏ làm một luồng nằm rải rác: người đọc phải nhảy qua nhiều package, và các package phải khai báo interface chỉ để gọi nhau. Chỉ tách package thứ hai khi đủ cả ba: package đang có đã khó tìm file, phần tách ra gần như không dùng chung type hay hàm với phần còn lại, và Kế hoạch ghi lý do để người dùng duyệt.
+
+Hai nhà cung cấp trở lên cho cùng một việc: khai báo một interface theo nghiệp vụ trong package nghiệp vụ (`Fund(order)` trả kết quả chung), không chép theo API của một bên. Mỗi nhà cung cấp cài nó ở `internal/provider/<tên>/`, và chọn bản cài ở đúng một chỗ. Không rải `if provider == X` trong handler và job, vì thêm bên thứ ba sẽ phải sửa từng chỗ.
+
 Thêm khi có lý do, không tạo sẵn thư mục rỗng:
 
 | Khi nào | Thêm |
 |---|---|
-| Quy tắc có tính tiền, đổi trạng thái, hoặc hai nơi cùng dùng | `internal/<nghiệp vụ>/`, ví dụ `pricing`, `subscription` |
+| Quy tắc có tính tiền, đổi trạng thái, hoặc hai nơi cùng dùng | một file trong package nghiệp vụ; chưa có package thì tạo một cái, ví dụ `internal/pricing/` |
 | Gọi hệ thống bên ngoài | `internal/provider/<tên>/`, kèm interface để test |
 | Việc chạy nền từ hàng đợi | `internal/job/` |
 | Việc chạy theo lịch | `internal/scheduler/` |
@@ -97,7 +103,7 @@ Thêm khi có lý do, không tạo sẵn thư mục rỗng:
 - Không tạo package `utils`, `helpers` hay `common`.
 - Hàm phụ vài dòng để trong file đang dùng nó nhiều nhất, không tách file riêng. Quy tắc nghiệp vụ thì ngược lại: không để trong file của một endpoint cho endpoint khác mượn.
 
-Khi repo lớn lên, tách theo **nghiệp vụ**, không tách theo loại kỹ thuật: `service/card/`, `service/deposit/`, không phải `service/handlers/`, `service/validators/`. Dấu hiệu nên tách: một nghiệp vụ có khoảng 15 file trở lên và ít dùng chung với phần còn lại. Đây là gợi ý, không phải luật. Mỗi package tách ra có `service.go` và `errors.go` riêng. Tách repo đang chạy là một task riêng, hỏi người dùng trước.
+Không chia `internal/service` hay `internal/repo` thành folder con chỉ vì nhiều file: tên file bắt đầu bằng động từ đã đủ để tìm. Khi người dùng duyệt việc tách, tách theo nghiệp vụ (`service/card/`), không theo loại kỹ thuật (`service/validators/`), và mỗi package tách ra có `service.go`, `errors.go` riêng. Tách hay gom package ở repo đang chạy là một task riêng, hỏi người dùng trước.
 
 ## 3. Endpoint (handler)
 

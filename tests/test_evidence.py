@@ -62,7 +62,7 @@ class EvidenceCase(TempDirCase):
         p.write_text("#!/bin/sh\n" + body + "\n")
         p.chmod(p.stat().st_mode | stat.S_IEXEC)
 
-    def write(self, rel, text="package x\n"):
+    def write(self, rel, text="package x\n\nfunc a(ctx *echo.Context) {}\n"):
         p = self.repo / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)

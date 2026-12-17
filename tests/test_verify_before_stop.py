@@ -305,6 +305,32 @@ class VerifyBeforeStopTest(TempDirCase):
         self.write("client.go", 'package sdk\n\nfunc a() error { return errors.New("x") }\n')
         self.assertEqual(self.hook().stdout, "")
 
+    def test_new_service_file_needs_a_handler(self):
+        self.feature_branch()
+        self.write("go.mod", "module x\n")
+        self.write("internal/service/service.go", "package service\n")
+        self.write("internal/service/errors.go", "package service\n")
+        self.write("internal/service/get_user.go", "package service\n\nfunc a(ctx *echo.Context) {}\n")
+        self.write("internal/service/get_user_test.go", "package service\n")
+        self.write("internal/billing/refund.go", "package billing\n")
+        self.assertEqual(self.hook().stdout, "")
+        self.write("internal/service/refund.go", "package service\n\nfunc refund() {}\n")
+        self.commit_all()
+        reason = json.loads(self.hook().stdout)["reason"]
+        self.assertIn("internal/service/refund.go: file mới", reason)
+        self.assertNotIn("service.go: file mới", reason)
+        self.assertIn("block", self.hook(last="DONE, sửa `internal/service/refund.go`").stdout)
+        finding = next(ln for ln in reason.split("\n") if ln.startswith("internal/service/refund.go: "))
+        self.assertEqual(self.hook(last=f"DONE\n{finding} (giữ vì ...)").stdout, "")
+
+    def test_existing_service_file_without_handler_is_left_alone(self):
+        self.write("go.mod", "module x\n")
+        self.write("internal/service/fee.go", "package service\n")
+        self.commit_all()
+        self.feature_branch()
+        self.write("internal/service/fee.go", "package service\n\nfunc fee() {}\n")
+        self.assertEqual(self.hook().stdout, "")
+
     def test_golangci_lint_runs_new_from_base_when_configured(self):
         self.feature_branch()
         base = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True,

@@ -4,7 +4,8 @@ while its diff from the base commit has comments rules/comments.md does not allo
 the packages it changed are failing. The base is DEVKIT_BASE (set by herdr-dispatch), else the merge-base with the
 default branch, so committed work is checked too, and edits made through Bash or python are caught like Edit.
 In a go-service layout (internal/repo or internal/service) added lines are checked for env reads outside
-internal/config, SQL or pgxpool outside internal/repo, and errors.New in a return.
+internal/config, SQL or pgxpool outside internal/repo, and errors.New in a return. A new file in internal/service
+must hold a handler (it mentions echo.Context), except service.go, errors.go and tests.
 Go: go build/vet/test per changed package, and golangci-lint --new-from-rev=<base> when the module has a config. Node: package.json scripts type-check/test when .ts files changed.
 A tester only gets build/vet/type-check: its new tests are meant to fail before the code exists. A report that starts
 with NEEDS_REPLAN or BLOCKED is let through, because the step stops on purpose. A comment line copied verbatim into
@@ -113,6 +114,21 @@ GO_RULES = (
 )
 
 
+SERVICE_FILE = re.compile(r"(^|/)internal/service/")
+SERVICE_WIRING = {"service.go", "errors.go"}
+NO_HANDLER = ("file mới trong internal/service không có handler; nghiệp vụ để ở package nghiệp vụ chung (không tạo thêm package), "
+              "go-service mục 2")
+
+
+def misplaced_service_file(top, base, f, lines, kept):
+    if not SERVICE_FILE.search(f) or os.path.basename(f) in SERVICE_WIRING:
+        return None
+    if any("echo.Context" in ln for ln in lines) or git(top, "ls-tree", "--name-only", base, "--", f).strip():
+        return None
+    finding = f"{f}: {NO_HANDLER}"
+    return None if finding in kept else finding
+
+
 def go_service_repo(top, f):
     root = module_root(top, os.path.dirname(f))
     return os.path.isdir(os.path.join(top, root, "internal", "repo")) or \
@@ -134,6 +150,9 @@ def convention_findings(top, base, files, report):
                 lines = fh.read().split("\n")
         except OSError:
             continue
+        misplaced = misplaced_service_file(top, base, f, lines, kept)
+        if misplaced:
+            found.append(misplaced)
         for k, line in enumerate(lines):
             text = line.strip()
             if (added is not None and k not in added) or text.startswith("//") or text in kept:
@@ -374,7 +393,7 @@ def main():
         return
     conventions = convention_findings(top, base, files, report)
     if conventions:
-        block(data, count, f"Diff từ {base[:12]} lệch quy ước skill go-service ở {len(conventions)} dòng:\n"
+        block(data, count, f"Diff từ {base[:12]} lệch quy ước skill go-service ở {len(conventions)} chỗ:\n"
                            + "\n".join(conventions[:20]) + "\nSửa theo skill go-service. Dòng nào cố ý làm khác thì "
                            "chép nguyên dòng vào báo cáo cuối kèm lý do, hook sẽ cho qua.")
         return
