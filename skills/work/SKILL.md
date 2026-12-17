@@ -19,7 +19,7 @@ Không có file đó thì dùng mặc định: thư mục task là `work/` nếu
 Bên dưới, `<task>` nghĩa là `<thư mục task>/<slug>`.
 
 ## Một task = một file
-Mỗi task có đúng một file: `<task>/TASK.md`, chép từ `${CLAUDE_SKILL_DIR}/task-template.md`. Không tạo thêm file kế hoạch hay file ghi chú nào khác. Chỉ thêm `<task>/proof/` khi có ảnh chụp, và `<task>/visual/` khi skill `visual-plan` dựng trang trực quan.
+Mỗi task có đúng một file: `<task>/TASK.md`, chép từ `${CLAUDE_SKILL_DIR}/task-template.md`. Không tạo thêm file kế hoạch hay file ghi chú nào khác. Chỉ thêm `<task>/proof/` khi có ảnh chụp, `<task>/visual/` khi skill `visual-plan` dựng trang trực quan, và phiếu review (`review.md`, `review-detail.md`) ở ĐIỂM DỪNG 2.
 
 `<task>/log.md` do hook ghi tự động: mỗi lần một session hoặc agent dừng là một dòng. Bạn không sửa file đó. Đọc 20 dòng cuối khi tiếp tục một task, để biết session khác đã làm gì.
 
@@ -73,7 +73,7 @@ Tìm gốc lỗi trước khi viết test. Nếu chưa biết gốc lỗi, test 
 
 ## 3. Kế hoạch
 
-Feature, cross-repo, high-risk, spike: giao cho `architect` kèm đường dẫn TASK.md (trừ feature chỉ có file lá, một repo, tối đa 3 file: tự viết kế hoạch như bug, vì architect đọc lại cả repo cho một việc bạn đã thấy hết) (repo lạ hoặc lớn: dựng graph theo skill `code-graph` trước, đưa kèm đường dẫn `GRAPH_REPORT.md` và kết quả `explain` của các thành phần trong Mục tiêu); bug: tự viết kế hoạch từ "Nguyên nhân bug". Mỗi bước ghi repo, kết quả, tiêu chí, agent, file thân/lá. Chỉ ghi đường dẫn đã mở và đọc. Luôn có dòng "Cách tắt khi có lỗi". High-risk: thêm đoạn code đề xuất cho file thân. High-risk và cross-repo: giao `reviewer` rà kế hoạch trước khi dừng (trong Herdr là một pane `--template reviewer`, câu giao việc nói rà Kế hoạch trong TASK.md). `Loại:` có `data`: giao thêm `data-reviewer` rà Kế hoạch (trong Herdr là pane `--template reviewer`, câu giao việc có `lens: data-reviewer`), vì chọn expand/contract phải chốt trước khi code. Chi tiết: `reference/planning.md`. API mới, luồng mới, đổi logic qua từ ba thành phần hoặc đổi dữ liệu: dựng trang trực quan theo skill `visual-plan` và ghi mermaid luồng chính vào Kế hoạch trước ĐIỂM DỪNG 1.
+Feature, cross-repo, high-risk, spike: giao cho `architect` kèm đường dẫn TASK.md (trừ feature chỉ có file lá, một repo, tối đa 3 file: tự viết kế hoạch như bug, vì architect đọc lại cả repo cho một việc bạn đã thấy hết) (repo lạ hoặc lớn: dựng graph theo skill `code-graph` trước, đưa kèm đường dẫn `GRAPH_REPORT.md` và kết quả `explain` của các thành phần trong Mục tiêu); bug: tự viết kế hoạch từ "Nguyên nhân bug". Mỗi bước ghi repo, kết quả, tiêu chí, agent, file thân/lá. Chỉ ghi đường dẫn đã mở và đọc. Luôn có dòng "Cách tắt khi có lỗi". Mỗi PR chỉ đổi một loại trong luật 3 của `reference/review-brief.md` (ví dụ migration riêng, đổi hành vi cũ riêng), vì gộp lại thì phiếu quá dài để review. High-risk: thêm đoạn code đề xuất cho file thân. High-risk và cross-repo: giao `reviewer` rà kế hoạch trước khi dừng (trong Herdr là một pane `--template reviewer`, câu giao việc nói rà Kế hoạch trong TASK.md). `Loại:` có `data`: giao thêm `data-reviewer` rà Kế hoạch (trong Herdr là pane `--template reviewer`, câu giao việc có `lens: data-reviewer`), vì chọn expand/contract phải chốt trước khi code. Chi tiết: `reference/planning.md`. API mới, luồng mới, đổi logic qua từ ba thành phần hoặc đổi dữ liệu: dựng trang trực quan theo skill `visual-plan` và ghi mermaid luồng chính vào Kế hoạch trước ĐIỂM DỪNG 1.
 
 **ĐIỂM DỪNG 1**: Phase `plan`. Tóm tắt ghi `CẦN BẠN: đọc Mục tiêu và Kế hoạch; sửa bằng > NOTE: hoặc nói đồng ý`. Đưa link TASK.md. Hỏi luôn agent có được commit trên máy hay không. Mặc định là không commit.
 
@@ -111,7 +111,7 @@ Trước khi chấp nhận một vấn đề blocker hoặc major, tự mở đ�
 
 Ghi vào mục "Review": chỉ blocker và major ở bảng, minor gom thành một dòng. Lỗi blocker và major quay lại developer, rồi review lại. Tối đa 2 vòng sửa. Sau đó dừng và cho người dùng thấy những gì còn lại.
 
-**ĐIỂM DỪNG 2**: Phase `review`. Tóm tắt ghi `CẦN BẠN: đọc diff các file thân <danh sách>; đồng ý để bàn giao`. Đưa cho người dùng lệnh xem diff thật của từng file thân (`git -C <repo> diff <branch gốc>...<branch> -- <file>`), không chép diff vào TASK.md.
+**ĐIỂM DỪNG 2**: Phase `review`. Viết phiếu review theo `reference/review-brief.md`, vì người dùng đọc phiếu thay cho diff. Tóm tắt ghi `CẦN BẠN: đọc review.md, trả lời <n> câu; đồng ý để bàn giao`. Trong chat: kết luận, các câu hỏi, link phiếu. Không đòi người dùng đọc cả file diff.
 
 ## 7. Bàn giao
 Tóm tắt theo từng repo trong chat: branch, commit (nếu được phép), kết quả kiểm tra, các mục review còn mở.

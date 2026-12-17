@@ -17,7 +17,7 @@
 
 ## Why
 
-- **One task, one file.** `/work` keeps goal, plan, tests, review and hand-off in a single `TASK.md`, with two approval stops.
+- **One task, one file.** `/work` keeps goal, plan, tests, review and hand-off in a single `TASK.md`, with two approval stops. At the second one you read a 20-line review brief, not the diff.
 - **Guardrails, not prompts.** Hooks block force pushes, `.env` reads, edits outside the plan and stopping while the build is red.
 - **Project-agnostic.** Nothing project-specific lives here; each project adds a short `.claude/project.md`.
 

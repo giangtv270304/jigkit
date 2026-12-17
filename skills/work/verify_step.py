@@ -10,6 +10,8 @@ Checks, from the step's base commit (--base, else DEVKIT_BASE, else merge-base w
   - no new comment lines rules/comments.md forbids, no go-service convention breaks (a line quoted verbatim in
     TASK.md, as a decision to keep it, is let through),
   - go build/vet/test, golangci-lint --new-from-rev, Node type-check/test of the changed packages.
+Skipped tests do not fail the step, but their count goes into the record, because a suite that skips everything for lack
+of a database still exits 0.
 Exit 0 PASS, 1 FAIL, 2 usage error.
 """
 import argparse
@@ -49,6 +51,22 @@ def classify(files, plan, step):
                 rows.append((f, "NGOÀI Kế hoạch"))
                 bad += 1
     return rows, bad
+
+
+GO_SKIP = re.compile(r"^\s*--- SKIP: (\S+)", re.M)
+GO_NOISE = re.compile(r"^\s*(=== |--- (PASS|SKIP): )")
+OTHER_SKIP = re.compile(r"\b(\d+) skipped\b")
+
+
+def is_go_test(cmd):
+    return cmd[:2] == ["go", "test"]
+
+
+def skipped_tests(cmd, out):
+    if is_go_test(cmd):
+        names = GO_SKIP.findall(out)
+        return len(names), names
+    return max((int(n) for n in OTHER_SKIP.findall(out)), default=0), []
 
 
 def append_record(task, line):
@@ -112,23 +130,31 @@ def main():
             problems.append(f"{len(found)} dòng {label}")
             print(f"\n{label}:\n  " + "\n  ".join(found[:20]))
 
-    ran = []
+    ran, skipped = [], 0
     deadline = time.monotonic() + a.timeout
     checks = vbs.go_checks(top, files) + vbs.lint_checks(top, files, base) + vbs.node_checks(top, files)
     for label, cmd, cwd in checks:
         try:
-            code, out = vbs.run_limited(cmd, cwd, deadline)
+            run = ["go", "test", "-v", *cmd[2:]] if is_go_test(cmd) else cmd
+            code, out = vbs.run_limited(run, cwd, deadline)
         except vbs.Timeout:
             problems.append(f"quá {a.timeout:g}s ở `{label}`")
             break
+        count, names = skipped_tests(cmd, out)
+        skipped += count
         ran.append(f"`{label}` exit {code}")
+        if count:
+            print(f"\n{label}: {count} test bị bỏ qua, không tính là qua: {', '.join(names[:10])}")
         if code != 0:
             problems.append(f"`{label}` exit {code}")
-            print(f"\n{label} (exit {code}):\n" + "\n".join(out.rstrip().split("\n")[-vbs.TAIL:]))
+            shown = [ln for ln in out.rstrip().split("\n") if not (is_go_test(cmd) and GO_NOISE.match(ln))]
+            print(f"\n{label} (exit {code}):\n" + "\n".join(shown[-vbs.TAIL:]))
 
     status = "FAIL" if problems else "PASS"
     digest = evidencelib.diff_hash(top, base)
     detail = "; ".join(problems) if problems else (", ".join(ran) or "không có lệnh kiểm tra cho file đã đổi")
+    if skipped:
+        detail += f"; {skipped} test BỊ BỎ QUA"
     line = (f"- {datetime.date.today().isoformat()} {evidencelib.TAG} bước {a.step} {status}: {detail}; "
             f"{len(files)} file, folder:{top} head:{head} base:{base[:12]} diff:{digest}")
     print(f"\n{line}")

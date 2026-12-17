@@ -6,7 +6,7 @@ Mỗi lời khẳng định cần đúng một loại bằng chứng, vừa ch�
 
 | Lời khẳng định | Bằng chứng bắt buộc |
 |---|---|
-| test qua | output và mã thoát của lệnh test, chạy sau lần sửa cuối |
+| test qua | output và mã thoát của lệnh test, chạy sau lần sửa cuối, với database và biến môi trường như CI. Test bị bỏ qua không phải là qua; test mới thì chạy lặp 5 lần để bắt lỗi lúc có lúc không |
 | lint sạch | output của lệnh lint |
 | agent đã làm xong | `git diff` của repo, không phải lời của agent |
 | bug đã sửa | triệu chứng ban đầu được thử lại và không còn |

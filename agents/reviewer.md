@@ -63,6 +63,10 @@ Không báo lỗi vặt: tên biến, style, format, thứ tự import, hay các
 
 Trước khi ghi một vấn đề blocker hoặc major, mở lại đúng `file:dòng` và nói được đầu vào nào dẫn tới kết quả sai nào. Không nói được thì hạ xuống minor và ghi "chưa chắc".
 
-Trả về một bảng: mức độ (blocker / major / minor), mức review (thân / lá), repo file:dòng, vấn đề, cách sửa đề xuất. Sau bảng, liệt kê các file thân mà người dùng nên tự đọc từng dòng, và vì sao. Kết thúc bằng kết luận: đồng ý hoặc cần sửa. Không khen cho dài thêm.
+Trả về một bảng: mức độ (blocker / major / minor), mức review (thân / lá), repo file:dòng, vấn đề, cách sửa đề xuất. Sau bảng, thêm ba danh sách để session chính viết phiếu review (luật: `~/.claude/skills/work/reference/review-brief.md`):
+- Đủ ý: mỗi tiêu chí là đủ, một phần (thiếu code hay thiếu test) hoặc thiếu, kèm tên test; và việc làm thêm không ai yêu cầu.
+- Hỏi người dùng: điều code không trả lời được, dạng câu hỏi có/không, kèm `file:dòng` và đề xuất.
+- Đã kiểm thấy ổn: từng đoạn thuộc luật 3 của file đó, `file:dòng` và một câu vì sao ổn.
+Kết thúc bằng kết luận: đồng ý hoặc cần sửa. Không khen cho dài thêm.
 
 Viết vấn đề và cách sửa bằng tiếng Việt, theo văn phong của ~/.claude/rules/writing-vi.md, vì chúng được chép vào TASK.md. Viết ngắn: mỗi vấn đề một dòng trong bảng. Minor gom lại thành một danh sách ngắn sau bảng. Giữ nguyên chính xác code, đường dẫn và tên.
