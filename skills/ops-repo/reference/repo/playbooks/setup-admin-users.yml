@@ -1,0 +1,47 @@
+---
+# Setup Admin Users
+#
+# Notes:
+#   - Creates one sudo user per person in admin_users, SSH key only.
+#   - A new cloud server has only root, so the first run connects as root. Later runs do not need ARGS.
+#   - Passwordless sudo, because these accounts have no password.
+#   - To remove someone, set state: absent on their entry, run this, then delete the entry.
+#
+# Usage:
+#   make play ENV=development NAME=setup-admin-users ARGS='-e ansible_user=root'
+#
+#   make play ENV=production NAME=setup-admin-users ARGS='-e ansible_user=root'
+- name: Setup admin users
+  hosts: servers
+  become: true
+
+  tasks:
+    - name: Create or remove users
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        state: "{{ item.state | default('present') }}"
+        shell: /bin/bash
+        groups: sudo
+        append: true
+      loop: "{{ admin_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Authorize SSH keys
+      ansible.posix.authorized_key:
+        user: "{{ item.name }}"
+        key: "{{ item.key }}"
+        exclusive: true
+      loop: "{{ admin_users | rejectattr('state', 'defined') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Allow passwordless sudo
+      ansible.builtin.copy:
+        content: |
+          {% for user in admin_users | rejectattr('state', 'defined') %}
+          {{ user.name }} ALL=(ALL) NOPASSWD:ALL
+          {% endfor %}
+        dest: /etc/sudoers.d/90-admin-users
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s

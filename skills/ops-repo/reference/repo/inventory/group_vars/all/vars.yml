@@ -8,6 +8,12 @@ deploy_user: deploy-ci
 timezone: Etc/UTC
 
 # ==========================
+# People with sudo on every server
+# ==========================
+admin_users:
+  - { name: alice, key: "ssh-ed25519 REPLACE_ME alice" }
+
+# ==========================
 # Registry
 # ==========================
 registry_host: ghcr.io

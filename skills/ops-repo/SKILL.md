@@ -79,6 +79,7 @@ Mỗi luật chặn một lỗi đã gặp ở repo thật.
 | `docker-socket-proxy` ở mạng riêng với Traefik | API của nó cho xem biến môi trường, tức là secret, của mọi container |
 | Khai biến nào thì role phải dùng biến đó | Từng có `cpu_limit`, `memory_limit` khai đủ mà không áp vào container |
 | Tên khóa có biến (label Traefik) phải dựng trong một biểu thức `{{ }}` | Ansible không thay biến trong tên khóa YAML. Hai service public sẽ trùng router |
+| Admin của Postgres managed không phải superuser, thử database bằng một admin như vậy | Chạy đúng với `postgres` ở development không có nghĩa là chạy được ở production |
 | Tài liệu chỉ tả thứ đang có. Thứ dự định ghi ở Known Gaps | Từng có tài liệu tả sao lưu mỗi 6 giờ mà repo không có playbook nào làm việc đó |
 
 ## Thêm một playbook
@@ -102,5 +103,13 @@ Người mới phải tự dựng được môi trường mà không hỏi ai. G
 - Cảnh báo (`> [!WARNING]`) chỉ cho việc mất dữ liệu, mất đường vào server hoặc lộ secret.
 - Mỗi ý ở một file, file khác dẫn link tới.
 
+## Thử trên máy ảo trước khi đụng server thật
+Sửa playbook hoặc role của server thì chạy lại trên máy ảo Ubuntu bằng Multipass, vì lỗi SSH hay tường lửa trên server thật có thể khóa mất đường vào. Cài phần mềm và tải ảnh cần người dùng đồng ý.
+
+1. Tạo SSH key riêng chỉ để thử. Ghi `user-data.yml` gồm `#cloud-config`, `disable_root: false` và `ssh_authorized_keys` với key đó, để `root` nhận key như server mới thuê.
+2. `multipass launch 24.04 --name ops-test --cpus 2 --memory 4G --disk 20G --cloud-init user-data.yml`
+3. Đi đúng `docs/ENVIRONMENT_SETUP.md` với IP lấy từ `multipass info ops-test`. Chạy mỗi playbook hai lần.
+4. Thử thêm: một bản hỏng, một lần rollback, `multipass restart ops-test` rồi `make verify`, và từ máy mình chỉ thấy cổng 22, 80, 443.
+
 ## Mẫu đã thử tới đâu
-Đã chạy trên Docker ở máy: Postgres, Valkey, Traefik, deploy, bản hỏng, rollback, verify, `check-secrets.sh`. Chưa chạy trên server Ubuntu thật: `bootstrap-server`, `setup-deploy-access`, `setup-databases` (mới thử câu SQL tương đương), `docker-socket-proxy`, hai file CI. Lần đầu dùng các phần này, chạy ở development và sửa lại mẫu nếu gặp lỗi.
+Đã chạy từ server trống trên máy ảo Ubuntu 24.04 (arm64): mọi playbook, deploy, bản hỏng, rollback, khởi động lại máy, admin Postgres không phải superuser. Chưa chạy: chứng chỉ Let's Encrypt thật, Postgres managed thật (có TLS), hai file CI.

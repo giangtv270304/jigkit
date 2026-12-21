@@ -4,14 +4,14 @@ Takes an empty Ubuntu server to running services. Commands use `development`; fo
 
 ## 📋 Prerequisites
 
-- [ ] Ubuntu LTS server, with your own sudo user and SSH key on it (not root).
+- [ ] New Ubuntu LTS server that accepts your SSH key as `root`.
+- [ ] Your name and public key in `admin_users`, in `inventory/group_vars/all/vars.yml`.
 - [ ] DNS A record for `api.<domain>` pointing at the server.
 - [ ] `.vault_pass.<env>` and `inventory/group_vars/<env>/vault.yml`, see [`VAULT_SETUP.md`](VAULT_SETUP.md).
 - [ ] Production: a managed Postgres cluster with daily backups, reachable from the server's private network.
 
 ```bash
-cp inventory/development.example inventory/development   # then fill in the address and user
-make ping ENV=development                                # expect: pong
+cp inventory/development.example inventory/development   # then fill in the address and your own user
 ```
 
 ## 📖 Setup Order
@@ -20,19 +20,21 @@ Each step needs the ones above it. Every playbook is safe to run again.
 
 | Step | `NAME=` | dev | prod | Done when |
 |---|---|---|---|---|
-| 1 | `bootstrap-server` | ✅ | ✅ | `docker ps` works on the server |
-| 2 | `setup-deploy-access` | ✅ | ✅ | `ssh deploy-ci@<server> docker ps` works; `ssh root@<server>` is refused |
-| 3 | `setup-traefik` | ✅ | ✅ | `http://<server>` redirects to HTTPS |
-| 4 | `setup-postgres` | ✅ | ❌ managed | container `postgres` is healthy |
-| 5 | `setup-databases` | ✅ | ✅ | one database per entry in `databases` |
-| 6 | `setup-valkey` | ✅ | ✅ | container `valkey` is healthy |
+| 1 | `setup-admin-users` | ✅ | ✅ | `make ping ENV=<env>` answers `pong` |
+| 2 | `bootstrap-server` | ✅ | ✅ | `sudo docker ps` works on the server |
+| 3 | `setup-deploy-access` | ✅ | ✅ | `ssh deploy-ci@<server> docker ps` works; `ssh root@<server>` is refused |
+| 4 | `setup-traefik` | ✅ | ✅ | `http://<server>` redirects to HTTPS |
+| 5 | `setup-postgres` | ✅ | ❌ managed | container `postgres` is healthy |
+| 6 | `setup-databases` | ✅ | ✅ | one database per entry in `databases` |
+| 7 | `setup-valkey` | ✅ | ✅ | container `valkey` is healthy |
 
 ```bash
+make play ENV=development NAME=setup-admin-users ARGS='-e ansible_user=root'   # step 1 only: connects as root
 make play ENV=development NAME=bootstrap-server
 ```
 
 > [!WARNING]
-> Keep your current SSH session open during step 2 and test a new login before closing it.
+> Keep your current SSH session open during step 3 and test a new login before closing it.
 
 ## 🚀 Deploy the services
 

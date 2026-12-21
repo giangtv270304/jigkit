@@ -26,7 +26,7 @@ flowchart TD
 ```
 
 > [!NOTE]
-> Traefik switches without dropping requests to a healthy container. Calls between internal services can fail for a few milliseconds during the swap, so clients should retry.
+> Expect a rare failed request during the swap, public or between services. Clients should retry.
 
 ## ⏪ Roll back
 

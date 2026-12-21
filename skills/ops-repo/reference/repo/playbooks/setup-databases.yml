@@ -6,6 +6,7 @@
 #   - The role owns its database and no other role can connect to it.
 #   - Runs on the server, because the managed cluster accepts only the private network.
 #   - Changing a password in the vault and re-running rotates it. Redeploy the service afterwards.
+#   - A managed admin cannot read password hashes, so the roles task reports changed on every run there.
 #
 # Usage:
 #   make play ENV=development NAME=setup-databases
@@ -21,7 +22,7 @@
       login_user: "{{ postgres_admin_user }}"
       login_password: "{{ vault_postgres_admin_password }}"
       ssl_mode: "{{ postgres_sslmode }}"
-    community.postgresql.postgresql_membership: *login
+    community.postgresql.postgresql_query: *login
     community.postgresql.postgresql_db: *login
     community.postgresql.postgresql_privs: *login
 
@@ -42,12 +43,14 @@
         label: "{{ item.key }}"
       no_log: true
 
-    # A managed admin is not a superuser: it must be a member of the role before giving it a database.
+    # A managed admin is not a superuser and needs this grant to give a role ownership. The membership
+    # module skips it, because creating a role already makes the admin a member without that right.
     - name: Let the admin assign ownership to the roles
-      community.postgresql.postgresql_membership:
+      community.postgresql.postgresql_query:
         login_db: postgres
-        groups: "{{ databases.keys() | list }}"
-        target_roles: ["{{ postgres_admin_user }}"]
+        query: 'GRANT "{{ item }}" TO CURRENT_USER'
+      loop: "{{ databases.keys() | list }}"
+      changed_when: false
 
     - name: Create databases
       community.postgresql.postgresql_db:

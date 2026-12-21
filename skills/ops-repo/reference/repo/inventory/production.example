@@ -1,10 +1,10 @@
 # cp inventory/production.example inventory/production, then fill in the real address.
-# ansible_user is your own sudo user on the server, not root.
+# ansible_user is your own name from admin_users, not root.
 
 [servers]
 prod-01 ansible_host=<server_ip> ansible_user=<sudo_user>
 
-[productionhildren]
+[production:children]
 servers
 
 [production:vars]
