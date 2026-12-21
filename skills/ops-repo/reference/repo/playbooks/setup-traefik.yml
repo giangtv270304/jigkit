@@ -1,0 +1,88 @@
+---
+# Setup Traefik
+#
+# Notes:
+#   - Only public entrypoint: ports 80 and 443, HTTPS certificates from Let's Encrypt.
+#   - Reads containers through docker-socket-proxy on a private network. That API shows every container's secrets, so no other container may join it.
+#   - Dashboard is loopback only: ssh -L 8081:127.0.0.1:8081 <user>@<server>.
+#   - Development uses the staging CA, so browsers warn about the certificate.
+#
+# Usage:
+#   make play ENV=development NAME=setup-traefik
+#
+#   make play ENV=production NAME=setup-traefik
+- name: Setup Traefik
+  hosts: servers
+  become: true
+
+  tasks:
+    - name: Create the socket proxy network
+      community.docker.docker_network:
+        name: "{{ project }}-socket-proxy"
+        internal: true
+
+    - name: Start docker-socket-proxy
+      community.docker.docker_container:
+        name: docker-socket-proxy
+        image: "{{ socket_proxy_image }}"
+        restart_policy: unless-stopped
+        env:
+          CONTAINERS: "1"
+          EVENTS: "1"
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock:ro
+        networks:
+          - name: "{{ project }}-socket-proxy"
+
+    - name: Create Traefik directories
+      ansible.builtin.file:
+        path: "{{ app_base_dir }}/traefik/{{ item }}"
+        state: directory
+        mode: "0750"
+      loop: [dynamic, acme]
+
+    - name: Render dynamic config
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/traefik-dynamic.yml.j2"
+        dest: "{{ app_base_dir }}/traefik/dynamic/dynamic.yml"
+        mode: "0640"
+
+    - name: Start Traefik
+      community.docker.docker_container:
+        name: traefik
+        image: "{{ traefik_image }}"
+        restart_policy: unless-stopped
+        ports:
+          - "80:80"
+          - "443:443"
+          - "127.0.0.1:8081:8081"
+        volumes:
+          - "{{ app_base_dir }}/traefik/acme:/acme"
+          - "{{ app_base_dir }}/traefik/dynamic:/etc/traefik/dynamic:ro"
+        networks:
+          - name: "{{ docker_network }}"
+          - name: "{{ project }}-socket-proxy"
+        labels:
+          traefik.enable: "true"
+          traefik.http.routers.dashboard.rule: "PathPrefix(`/`)"
+          traefik.http.routers.dashboard.entrypoints: dashboard
+          traefik.http.routers.dashboard.service: api@internal
+        command:
+          - --providers.docker.endpoint=tcp://docker-socket-proxy:2375
+          - --providers.docker.exposedByDefault=false
+          - --providers.docker.network={{ docker_network }}
+          - --providers.file.directory=/etc/traefik/dynamic
+          - --entrypoints.web.address=:80
+          - --entrypoints.web.http.redirections.entrypoint.to=websecure
+          - --entrypoints.websecure.address=:443
+          - --entrypoints.dashboard.address=:8081
+          - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+          - --certificatesresolvers.letsencrypt.acme.email={{ letsencrypt_email }}
+          - --certificatesresolvers.letsencrypt.acme.storage=/acme/production.json
+          - --certificatesresolvers.letsencrypt-staging.acme.httpchallenge.entrypoint=web
+          - --certificatesresolvers.letsencrypt-staging.acme.email={{ letsencrypt_email }}
+          - --certificatesresolvers.letsencrypt-staging.acme.storage=/acme/staging.json
+          - --certificatesresolvers.letsencrypt-staging.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory
+          - --api.dashboard=true
+          - --accesslog=true
+          - --accesslog.format=json

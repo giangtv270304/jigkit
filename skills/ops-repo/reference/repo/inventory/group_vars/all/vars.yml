@@ -1,0 +1,35 @@
+# ==========================
+# Project
+# ==========================
+project: acme
+app_base_dir: "/opt/{{ project }}"
+docker_network: "{{ project }}"
+deploy_user: deploy-ci
+timezone: Etc/UTC
+
+# ==========================
+# Registry
+# ==========================
+registry_host: ghcr.io
+registry_username: acme-bot
+
+# ==========================
+# Images
+# ==========================
+traefik_image: traefik:v3.6.8
+socket_proxy_image: tecnativa/docker-socket-proxy:v0.4.2
+postgres_image: postgres:18.0-alpine3.22
+valkey_image: valkey/valkey:8.1.4-alpine3.22
+
+# ==========================
+# Services, in deploy order: internal first, public last
+# ==========================
+services:
+  - user-service
+  - api-gateway
+
+# ==========================
+# Databases: name (also the login role) -> password
+# ==========================
+databases:
+  user_service: "{{ vault_user_service_db_password }}"

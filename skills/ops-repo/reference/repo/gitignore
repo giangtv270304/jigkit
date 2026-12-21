@@ -1,0 +1,7 @@
+.vault_pass.*
+inventory/development
+inventory/production
+*.retry
+*.pem
+*.key
+.DS_Store

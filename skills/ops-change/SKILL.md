@@ -10,6 +10,8 @@ Lỗi trong code hỏng một tính năng. Lỗi trong hạ tầng hỏng mọi 
 
 Đọc trước: `.claude/project.md`, CLAUDE.md của repo, và cách repo đang deploy (thư mục CI, manifest, Makefile). Chép kiểu viết đang có, không mang công cụ mới vào khi chưa hỏi.
 
+Tạo hoặc mở rộng repo operations bằng Ansible: dùng thêm skill `ops-repo`, có repo mẫu để chép.
+
 ## Luật
 - Không chạy lệnh ghi lên môi trường thật (apply, deploy, xóa tài nguyên, đổi DNS, xoay secret) khi người dùng chưa đồng ý trong session này. Lệnh xem trước (`terraform plan`, `kubectl diff`, `--dry-run`, `helm template`) thì chạy được và đưa kết quả cho người dùng.
 - Secret không nằm trong code, image hay log. Biến mới thêm vào `.env.example` với giá trị giả, và ghi nơi giá trị thật được cấp (secret manager, biến CI).

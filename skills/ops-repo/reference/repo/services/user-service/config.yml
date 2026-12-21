@@ -1,0 +1,11 @@
+image: ghcr.io/acme-org/user-service
+port: 8080
+health_path: /health
+env:
+  HTTP_PORT: 8080
+  POSTGRES_HOST: "{{ postgres_host }}"
+  POSTGRES_PORT: "{{ postgres_port }}"
+  POSTGRES_DB: user_service
+  POSTGRES_USER: user_service
+  POSTGRES_SSLMODE: "{{ postgres_sslmode }}"
+  VALKEY_ADDR: valkey:6379

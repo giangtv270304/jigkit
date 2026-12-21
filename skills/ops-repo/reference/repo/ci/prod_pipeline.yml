@@ -1,0 +1,35 @@
+# Copy to .github/workflows/ in each service repo and change IMAGE.
+# No deploy job: a person runs `make deploy ENV=production` after this build is green.
+name: prod-pipeline
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/acme-org/user-service
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality-checks.yml
+
+  build:
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}

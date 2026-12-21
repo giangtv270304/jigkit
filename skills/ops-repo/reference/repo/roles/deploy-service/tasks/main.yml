@@ -1,0 +1,136 @@
+- name: Validate input
+  ansible.builtin.assert:
+    that:
+      - service | default('') in services
+      - image_tag | default('') | length > 0
+      - image_tag | default('') != 'latest'
+    fail_msg: "SERVICE must be one of {{ services | join(', ') }} and TAG must be a fixed tag, not latest."
+
+- name: Load service config
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../services/{{ service }}/{{ item.file }}"
+    name: "{{ item.name }}"
+  loop:
+    - { file: config.yml, name: svc_base }
+    - { file: "config.{{ env }}.yml", name: svc_env }
+
+- name: Load service secrets
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../services/{{ service }}/secrets.{{ env }}.yml"
+    name: svc_secrets
+  no_log: true
+
+- name: Merge config
+  ansible.builtin.set_fact:
+    svc: "{{ svc_base | combine(svc_env, recursive=True) }}"
+
+- name: Create the config file directory
+  ansible.builtin.file:
+    path: "{{ app_base_dir }}/services/{{ service }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy config files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../services/{{ service }}/{{ item.src }}"
+    dest: "{{ app_base_dir }}/services/{{ service }}/{{ item.dest | basename }}"
+    mode: "0644"
+  loop: "{{ svc.config_files | default([]) }}"
+
+- name: Start and check the new container
+  block:
+    - name: Start the new container and wait until healthy
+      community.docker.docker_container:
+        name: "{{ service }}-next"
+        image: "{{ svc.image }}:{{ image_tag }}"
+        pull: missing
+        recreate: true
+        restart_policy: unless-stopped
+        cpus: "{{ svc.cpus }}"
+        memory: "{{ svc.memory }}"
+        env: "{{ dict(container_env.keys() | zip(container_env.values() | map('string'))) }}"
+        volumes: "{{ container_volumes }}"
+        networks:
+          - name: "{{ docker_network }}"
+        labels: "{{ traefik_labels if svc.domain is defined else {} }}"
+        healthcheck:
+          test: ["CMD-SHELL", "wget -qO- {{ health_url }} || curl -fsS {{ health_url }}"]
+          interval: 3s
+          timeout: 3s
+          retries: 10
+        stop_timeout: 30
+        state: healthy
+        healthy_wait_timeout: 60
+      no_log: true
+      vars:
+        health_url: "http://127.0.0.1:{{ svc.port }}{{ svc.health_path }}"
+        container_env: "{{ svc.env | default({}) | combine(svc_secrets) }}"
+        container_volumes: >-
+          {%- set mounts = [] -%}
+          {%- for f in svc.config_files | default([]) -%}
+          {%- set _ = mounts.append(app_base_dir ~ '/services/' ~ service ~ '/' ~ (f.dest | basename) ~ ':' ~ f.dest ~ ':ro') -%}
+          {%- endfor -%}
+          {{ mounts }}
+        # Ansible does not template YAML keys, so the label names are built inside one expression.
+        router: "traefik.http.routers.{{ service }}"
+        traefik_labels: >-
+          {{ {
+            'traefik.enable': 'true',
+            router ~ '.rule': 'Host(`' ~ svc.domain ~ '`)',
+            router ~ '.entrypoints': 'websecure',
+            router ~ '.tls.certresolver': certresolver,
+            router ~ '.middlewares': 'security-headers@file',
+            'traefik.http.services.' ~ service ~ '.loadbalancer.server.port': svc.port | string
+          } }}
+
+  rescue:
+    - name: Read logs of the failed container
+      ansible.builtin.command: "docker logs --tail 50 {{ service }}-next"
+      register: failed_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Remove the failed container
+      community.docker.docker_container:
+        name: "{{ service }}-next"
+        state: absent
+
+    - name: Stop the deploy
+      ansible.builtin.fail:
+        msg: "{{ service }}:{{ image_tag }} did not become healthy, the running release was not touched. Last logs:\n{{ failed_logs.stdout }}\n{{ failed_logs.stderr }}"
+
+- name: Remove a leftover old container
+  community.docker.docker_container:
+    name: "{{ service }}-old"
+    state: absent
+
+# Renames run back to back in one shell, so other services lose the name only for milliseconds.
+- name: Swap the new container in
+  ansible.builtin.shell: |
+    set -eu
+    if docker container inspect "$SERVICE" >/dev/null 2>&1; then docker rename "$SERVICE" "$SERVICE-old"; fi
+    if ! docker rename "$SERVICE-next" "$SERVICE"; then
+      docker rename "$SERVICE-old" "$SERVICE"
+      exit 1
+    fi
+  environment:
+    SERVICE: "{{ service }}"
+  changed_when: true
+
+- name: Stop the old container
+  community.docker.docker_container:
+    name: "{{ service }}-old"
+    state: absent
+    stop_timeout: 30
+
+- name: Record the release
+  ansible.builtin.shell: |
+    set -eu
+    cd "$RELEASES"
+    if [ -f "$SERVICE.current" ] && [ "$(cat "$SERVICE.current")" != "$TAG" ]; then mv "$SERVICE.current" "$SERVICE.previous"; fi
+    echo "$TAG" > "$SERVICE.current"
+  environment:
+    RELEASES: "{{ app_base_dir }}/releases"
+    SERVICE: "{{ service }}"
+    TAG: "{{ image_tag }}"
+  changed_when: true

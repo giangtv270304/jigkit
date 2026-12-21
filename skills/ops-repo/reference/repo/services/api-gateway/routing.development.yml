@@ -1,0 +1,5 @@
+services:
+  user-service:
+    upstream: http://user-service:8080
+    routes:
+      - { method: POST, path: /v1/users }

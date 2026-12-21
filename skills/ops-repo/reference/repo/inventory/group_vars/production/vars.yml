@@ -1,0 +1,14 @@
+domain: example.com
+
+certresolver: letsencrypt
+letsencrypt_email: ops@example.com
+
+postgres_host: REPLACE_WITH_MANAGED_POSTGRES_PRIVATE_HOST
+postgres_port: 5432
+postgres_sslmode: require
+postgres_admin_host: "{{ postgres_host }}"
+postgres_admin_user: REPLACE_WITH_ADMIN_USER
+
+# People only. CI has no key here, so it cannot deploy to production.
+deploy_ssh_public_keys:
+  - "ssh-ed25519 REPLACE_ME operator"

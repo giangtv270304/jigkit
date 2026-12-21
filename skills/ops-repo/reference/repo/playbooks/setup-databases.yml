@@ -1,0 +1,65 @@
+---
+# Setup Databases
+#
+# Notes:
+#   - One database and one login role per entry in databases, same name for both.
+#   - The role owns its database and no other role can connect to it.
+#   - Runs on the server, because the managed cluster accepts only the private network.
+#   - Changing a password in the vault and re-running rotates it. Redeploy the service afterwards.
+#
+# Usage:
+#   make play ENV=development NAME=setup-databases
+#
+#   make play ENV=production NAME=setup-databases
+- name: Setup databases
+  hosts: servers
+  become: true
+  module_defaults:
+    community.postgresql.postgresql_user: &login
+      login_host: "{{ postgres_admin_host }}"
+      login_port: "{{ postgres_port }}"
+      login_user: "{{ postgres_admin_user }}"
+      login_password: "{{ vault_postgres_admin_password }}"
+      ssl_mode: "{{ postgres_sslmode }}"
+    community.postgresql.postgresql_membership: *login
+    community.postgresql.postgresql_db: *login
+    community.postgresql.postgresql_privs: *login
+
+  tasks:
+    - name: Install the PostgreSQL driver
+      ansible.builtin.apt:
+        name: python3-psycopg2
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create login roles
+      community.postgresql.postgresql_user:
+        login_db: postgres
+        name: "{{ item.key }}"
+        password: "{{ item.value }}"
+      loop: "{{ databases | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      no_log: true
+
+    # A managed admin is not a superuser: it must be a member of the role before giving it a database.
+    - name: Let the admin assign ownership to the roles
+      community.postgresql.postgresql_membership:
+        login_db: postgres
+        groups: "{{ databases.keys() | list }}"
+        target_roles: ["{{ postgres_admin_user }}"]
+
+    - name: Create databases
+      community.postgresql.postgresql_db:
+        name: "{{ item }}"
+        owner: "{{ item }}"
+      loop: "{{ databases.keys() | list }}"
+
+    - name: Block other roles from connecting
+      community.postgresql.postgresql_privs:
+        login_db: "{{ item }}"
+        type: database
+        privs: CONNECT,TEMPORARY
+        roles: PUBLIC
+        state: absent
+      loop: "{{ databases.keys() | list }}"

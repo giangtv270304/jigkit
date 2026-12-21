@@ -1,0 +1,44 @@
+---
+# Verify Services
+#
+# Notes:
+#   - Fails when a service is missing, unhealthy or running another tag than the recorded release.
+#   - Read-only. Checks one service with SERVICE=<name>, all of them without it.
+#
+# Usage:
+#   make verify ENV=development [SERVICE=<name>]
+#
+#   make verify ENV=production [SERVICE=<name>]
+- name: Verify services
+  hosts: servers
+  become: false
+  vars:
+    ansible_user: "{{ deploy_user }}"
+    verify_targets: "{{ [service] if service is defined else services }}"
+
+  tasks:
+    - name: Inspect containers
+      community.docker.docker_container_info:
+        name: "{{ item }}"
+      loop: "{{ verify_targets }}"
+      register: inspected
+      no_log: true
+
+    - name: Read recorded releases
+      ansible.builtin.command: "cat {{ app_base_dir }}/releases/{{ item }}.current"
+      loop: "{{ verify_targets }}"
+      register: recorded
+      changed_when: false
+      failed_when: false
+
+    - name: Check health and tag
+      ansible.builtin.assert:
+        that:
+          - item.0.exists
+          - item.0.container.State.Health.Status == 'healthy'
+          - item.0.container.Config.Image.endswith(':' ~ item.1.stdout)
+        success_msg: "{{ item.1.item }} healthy, tag {{ item.1.stdout }}"
+        fail_msg: "{{ item.1.item }} is missing, unhealthy or not on tag '{{ item.1.stdout }}'"
+      loop: "{{ inspected.results | zip(recorded.results) | list }}"
+      loop_control:
+        label: "{{ item.1.item }}"

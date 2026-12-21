@@ -1,0 +1,32 @@
+---
+# Rollback Service
+#
+# Notes:
+#   - Deploys the image tag that ran before the current one, or the TAG you pass.
+#   - Only the image goes back. Config and secrets come from this checkout, and database changes stay.
+#   - Running it twice returns to the tag you started from.
+#
+# Usage:
+#   make rollback ENV=development SERVICE=<name> [TAG=<tag>]
+#
+#   make rollback ENV=production SERVICE=<name> [TAG=<tag>]
+- name: Rollback a service
+  hosts: servers
+  become: false
+  vars:
+    ansible_user: "{{ deploy_user }}"
+
+  pre_tasks:
+    - name: Read the previous tag
+      ansible.builtin.slurp:
+        src: "{{ app_base_dir }}/releases/{{ service }}.previous"
+      register: previous_release
+      when: image_tag is not defined
+
+    - name: Use the previous tag
+      ansible.builtin.set_fact:
+        image_tag: "{{ previous_release.content | b64decode | trim }}"
+      when: image_tag is not defined
+
+  roles:
+    - deploy-service

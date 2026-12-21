@@ -1,0 +1,20 @@
+---
+# Deploy Service
+#
+# Notes:
+#   - Starts the new container, waits until it is healthy, then swaps it in. A failed release never replaces the running one.
+#   - Two copies run for a few seconds, so consumers and schedulers must tolerate that.
+#   - Does not run database migrations.
+#   - Tasks live in roles/deploy-service.
+#
+# Usage:
+#   make deploy ENV=development SERVICE=<name> TAG=<git-sha>
+#
+#   make deploy ENV=production SERVICE=<name> TAG=<vX.Y.Z>
+- name: Deploy a service
+  hosts: servers
+  become: false
+  vars:
+    ansible_user: "{{ deploy_user }}"
+  roles:
+    - deploy-service

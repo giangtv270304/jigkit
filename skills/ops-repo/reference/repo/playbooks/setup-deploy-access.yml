@@ -1,0 +1,61 @@
+---
+# Setup Deploy Access
+#
+# Notes:
+#   - Authorizes deploy_ssh_public_keys for the deploy user and revokes every other key.
+#   - Turns off root and password login, so it refuses to run while Ansible connects as root.
+#   - Logs the deploy user in to the image registry with a read-only token.
+#
+# Usage:
+#   make play ENV=development NAME=setup-deploy-access
+#
+#   make play ENV=production NAME=setup-deploy-access
+- name: Setup deploy access
+  hosts: servers
+  become: true
+
+  tasks:
+    - name: Refuse to lock out the connecting user
+      ansible.builtin.assert:
+        that: ansible_user != 'root'
+        fail_msg: "Set ansible_user in the inventory to your own sudo user before root login is turned off."
+
+    - name: Authorize deploy keys
+      ansible.posix.authorized_key:
+        user: "{{ deploy_user }}"
+        key: "{{ deploy_ssh_public_keys | join('\n') }}"
+        exclusive: true
+
+    # sshd keeps the first value it reads, so this file must sort before the cloud image's own drop-in.
+    - name: Turn off root and password login
+      ansible.builtin.copy:
+        content: |
+          PermitRootLogin no
+          PasswordAuthentication no
+        dest: /etc/ssh/sshd_config.d/00-hardening.conf
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Reload sshd
+
+    - name: Log in to the image registry
+      community.docker.docker_login:
+        registry_url: "{{ registry_host }}"
+        username: "{{ registry_username }}"
+        password: "{{ vault_registry_pull_token }}"
+        config_path: "/home/{{ deploy_user }}/.docker/config.json"
+      no_log: true
+
+    - name: Give the deploy user its registry config
+      ansible.builtin.file:
+        path: "/home/{{ deploy_user }}/.docker"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: u=rwX,go=
+        recurse: true
+
+  handlers:
+    - name: Reload sshd
+      ansible.builtin.systemd:
+        name: ssh
+        state: reloaded

@@ -1,0 +1,4 @@
+cpus: 0.5
+memory: 256m
+env:
+  LOG_LEVEL: debug

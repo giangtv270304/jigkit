@@ -1,0 +1,5 @@
+# Only what differs from config.yml. Keys under env are merged.
+cpus: 0.5
+memory: 256m
+env:
+  LOG_LEVEL: debug

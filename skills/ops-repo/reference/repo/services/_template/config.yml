@@ -1,0 +1,15 @@
+# Copy this folder to services/<name>/ and fill in. See docs/SERVICE_REGISTRATION.md.
+image: ghcr.io/acme-org/<name>
+port: 8080
+health_path: /health
+
+# Public services only: adds the Traefik route and the certificate.
+# domain: "api.{{ domain }}"
+
+# Files next to this one, mounted read-only into the container.
+# config_files:
+#   - { src: "routing.{{ env }}.yml", dest: /routing.yml }
+
+# Everything the app reads from its environment, except secrets.
+env:
+  HTTP_PORT: 8080
