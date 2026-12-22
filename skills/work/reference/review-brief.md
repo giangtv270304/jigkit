@@ -42,6 +42,10 @@ Sửa: <một câu>
 ## Hỏi <n>. <câu hỏi có/không>
 <bảng Trước | Sau, hoặc query chỉ đọc để người dùng tự chạy>, `file:dòng`
 Đề xuất: <trả lời, một câu lý do>
+
+## Test: <n> qua, <n> fail, <n> bỏ qua
+| Tiêu chí | Test | Kiểm điều gì | Kết quả |
 ```
+Bảng Test lấy kết quả từ `tests/<repo>/report.md` (hoặc output test khi không cất), không gõ theo trí nhớ. Người dùng đọc bảng này thay cho file test, nên cột "Kiểm điều gì" viết thành câu: đầu vào nào, phải ra gì. Tiêu chí không có test vẫn có một dòng, ghi "không có test".
 
 Sau đó, mỗi ý một dòng: cách lùi; việc phải xong trước khi bật cho người dùng thật; tiêu chí mới đạt một phần (tách thiếu code và thiếu test); chỗ khác kế hoạch; đoạn đã kiểm thấy ổn, gom theo loại ở luật 3. Cuối file là lệnh xem diff từng file thân.

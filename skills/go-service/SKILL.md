@@ -218,6 +218,8 @@ Không bao giờ sửa migration đã merge; `down.sql` đảo ngược đúng `
 
 Package nghiệp vụ test bằng bảng, không cần Docker. Repo, handler và job test trên Postgres thật (`testutil.NewPostgres(t)`), nhà cung cấp ngoài dùng fake viết tay, mọi test gọi `t.Parallel()`. Mỗi endpoint có ít nhất: thành công, lỗi do người gọi, sai tenant. Chi tiết: `reference/testing.md`.
 
+File test mới không ở lại trong repo khi task xong: người dùng đọc kết quả test ở báo cáo, và diff chỉ còn code. Vẫn viết và chạy test như trên; sau review, người điều phối cất test bằng `~/.claude/skills/work/stash_tests.py` (mục 6 của `/work`). Worker và developer không tự cất hay xoá, vì reviewer cần đọc test. Test đã có sẵn trong repo thì giữ, và sửa khi hành vi đổi. SDK và thư viện giữ toàn bộ test.
+
 ## 10. Linter: những lỗi AI hay mắc
 
 Lint theo cấu hình của chính repo đó, đúng phiên bản golangci-lint. Code mới phải qua lint của repo; không bật thêm linter cho repo cũ. Repo mới chép `reference/golangci.yaml` thành `.golangci.yaml` (v2). Viết theo kiểu chặt luôn an toàn. Danh sách lỗi hay mắc và cách chọn phiên bản: `reference/linters.md`.
@@ -234,3 +236,4 @@ Mặc định không viết comment. Theo ~/.claude/rules/comments.md: lý do c�
 4. Có biến môi trường mới: đã thêm vào `.env.example` và `config.go`.
 5. Có migration mới: có cả `up` và `down`, và đã chạy thử `make migrate-up-local` nếu có database trên máy.
 6. Đọc lại diff theo 5 quy tắc ở đầu file. Ngoài ra: không có secret trong log, không có `SELECT *`, không có `err.Error()` trả cho người gọi, lỗi 5xx được log đúng một lần, không có comment nào trượt bài kiểm tra trong ~/.claude/rules/comments.md.
+7. Task small, bạn tự làm từ đầu tới cuối, không có TASK.md: cất test mới bằng `python3 ~/.claude/skills/work/stash_tests.py stash --out <thư mục task>/<slug>/tests <repo>`, rồi chép bảng trong `report.md` vào câu trả lời. Có TASK.md thì để `/work` lo.

@@ -19,7 +19,7 @@ Không có file đó thì dùng mặc định: thư mục task là `work/` nếu
 Bên dưới, `<task>` nghĩa là `<thư mục task>/<slug>`.
 
 ## Một task = một file
-Mỗi task có đúng một file: `<task>/TASK.md`, chép từ `${CLAUDE_SKILL_DIR}/task-template.md`. Không tạo thêm file kế hoạch hay file ghi chú nào khác. Chỉ thêm `<task>/proof/` khi có ảnh chụp, `<task>/visual/` khi skill `visual-plan` dựng trang trực quan, và phiếu review (`review.md`, `review-detail.md`) ở ĐIỂM DỪNG 2.
+Mỗi task có đúng một file: `<task>/TASK.md`, chép từ `${CLAUDE_SKILL_DIR}/task-template.md`. Không tạo thêm file kế hoạch hay file ghi chú nào khác. Chỉ thêm `<task>/proof/` khi có ảnh chụp, `<task>/visual/` khi skill `visual-plan` dựng trang trực quan, phiếu review (`review.md`, `review-detail.md`) ở ĐIỂM DỪNG 2, và `<task>/tests/` do `stash_tests.py` tạo.
 
 `<task>/log.md` do hook ghi tự động: mỗi lần một session hoặc agent dừng là một dòng. Bạn không sửa file đó. Đọc 20 dòng cuối khi tiếp tục một task, để biết session khác đã làm gì.
 
@@ -110,6 +110,8 @@ Trong Herdr: mỗi repo và mỗi agent review thêm là một pane, theo `refer
 Trước khi chấp nhận một vấn đề blocker hoặc major, tự mở đúng `file:dòng` và kiểm tra nó có thật. Bỏ vấn đề không đúng với code, và ghi một dòng lý do bỏ.
 
 Ghi vào mục "Review": chỉ blocker và major ở bảng, minor gom thành một dòng. Lỗi blocker và major quay lại developer, rồi review lại. Tối đa 2 vòng sửa. Sau đó dừng và cho người dùng thấy những gì còn lại.
+
+**Cất test** (service Go có `internal/service`; script tự bỏ qua SDK và thư viện): khi review không còn blocker hay major, với mỗi repo chạy `python3 ${CLAUDE_SKILL_DIR}/stash_tests.py stash <TASK.md> <repo hoặc worktree>`, vì người dùng đọc kết quả test ở báo cáo, không đọc file test. Chạy với database và biến môi trường như CI: script từ chối khi có test fail hoặc bị bỏ qua. Branch đã có commit chứa test thì commit phần xoá (khi được phép commit). Còn phải sửa code: `stash_tests.py restore <TASK.md> <repo>`, sửa, `verify_step.py`, rồi cất lại.
 
 **ĐIỂM DỪNG 2**: Phase `review`. Viết phiếu review theo `reference/review-brief.md`, vì người dùng đọc phiếu thay cho diff. Tóm tắt ghi `CẦN BẠN: đọc review.md, trả lời <n> câu; đồng ý để bàn giao`. Trong chat: kết luận, các câu hỏi, link phiếu. Không đòi người dùng đọc cả file diff.
 
