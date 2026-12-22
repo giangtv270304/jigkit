@@ -81,9 +81,11 @@ def go_docs_required(start, stop=None):
     for name, text in _find_up(start, GOLANGCI, stop):
         if name.endswith((".yml", ".yaml")):
             enable, disable, default_all = _yaml_lists(text)
-            on = (lambda x: x in enable or (default_all and x not in disable))
+            def on(x):
+                return x in enable or (default_all and x not in disable)
         else:
-            on = (lambda x, t=text: re.search(r"[\"']%s[\"']" % x, t) is not None)
+            def on(x, t=text):
+                return re.search(r"[\"']%s[\"']" % x, t) is not None
         if on("godot") or on("godoclint") or (on("revive") and _revive_exported(text)):
             return True
         return False

@@ -76,9 +76,8 @@ def records(text):
         m = RECORD.search(line)
         if not m:
             continue
-        rest = m.group(3)
-        get = (lambda r: (r.search(rest) or [None, None])[1])
-        out[m.group(1)] = (m.group(2), get(FOLDER), get(BASE), get(DIFF))
+        folder, base, diff = ((r.search(m.group(3)) or [None, None])[1] for r in (FOLDER, BASE, DIFF))
+        out[m.group(1)] = (m.group(2), folder, base, diff)
     return out
 
 

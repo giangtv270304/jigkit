@@ -163,7 +163,7 @@ Remove with `claude plugin uninstall gopls-lsp`. A value you set to `false` in `
 
 | Path | What |
 |---|---|
-| `skills/` | 24 skills, one folder each with `SKILL.md` |
+| `skills/` | 26 skills, one folder each with `SKILL.md` |
 | `agents/` | architect, tester, developer, reviewer, security-reviewer, data-reviewer, ops-reviewer, improver |
 | `rules/` | comments, commits, Go, pull requests, review levels, writing style, preferences, diagrams, instructions, writing-instructions, library-apis, herdr |
 | `output-styles/` | `engineer-brief`, `plain-words` |

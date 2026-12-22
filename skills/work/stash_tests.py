@@ -143,7 +143,9 @@ def stash(task, out, top, base, allow_skipped):
     if task and not fresh:
         raise Refused("chưa có dòng PASS của verify_step khớp với diff hiện tại; chạy verify_step.py trước")
     if not base:
-        age = (lambda b: int(git(top, "rev-list", "--count", f"{b}..HEAD").strip() or 0))
+        def age(b):
+            return int(git(top, "rev-list", "--count", f"{b}..HEAD").strip() or 0)
+
         base = max((b for _, b in fresh), key=age) if fresh else vbs.base_commit(str(top))
     dest = out / repo_name(top)
     found = new_tests(top, base)
