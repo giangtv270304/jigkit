@@ -15,7 +15,7 @@ Năm quy tắc bắt buộc:
 
 1. **Gọi một chiều.** Endpoint và job gọi nghiệp vụ, repo, provider. Không gọi ngược. Package nghiệp vụ không import echo, `httpserver`, `repo` hay `provider`.
 2. **Một file một việc, tên file nói việc đó.** Một endpoint một file, một query một file.
-3. **`Handle` đọc như mục lục.** Mỗi bước một lời gọi có tên, lỗi thì return ngay, dài khoảng 40 dòng trở xuống (mục 3).
+3. **`Handle` đọc như mục lục.** Các bước nghiệp vụ hiện rõ theo thứ tự, lỗi thì return ngay. Tách hàm theo tiêu chí ở mục 3, không theo số dòng.
 4. **Lỗi đổi sang HTTP ở một chỗ**, trong `toHTTPError` (mục 4).
 5. **Handler chỉ nhận thứ nó dùng.** Không có `baseHandler` hay struct chung chứa mọi client.
 
@@ -101,6 +101,7 @@ Thêm khi có lý do, không tạo sẵn thư mục rỗng:
 
 - File: snake_case, bắt đầu bằng động từ: `create_widget.go`, `rotate_api_key.go`. Type và hàm theo tên file: `CreateWidget`, `CreateWidgetRequest`, `CreateWidgetHandler`, `NewCreateWidgetHandler`. Package nghiệp vụ thì đặt tên file theo khái niệm: `pricing.go`.
 - Không tạo package `utils`, `helpers` hay `common`.
+- Hàm có tối đa 4 tham số, không tính `ctx`. Nhiều hơn thì gom vào struct `XParams`, vì các `string` đứng liền nhau truyền nhầm thứ tự vẫn build được. Constructor `New...` được miễn.
 - Hàm phụ vài dòng để trong file đang dùng nó nhiều nhất, không tách file riêng. Quy tắc nghiệp vụ thì ngược lại: không để trong file của một endpoint cho endpoint khác mượn.
 
 Không chia `internal/service` hay `internal/repo` thành folder con chỉ vì nhiều file: tên file bắt đầu bằng động từ đã đủ để tìm. Khi người dùng duyệt việc tách, tách theo nghiệp vụ (`service/card/`), không theo loại kỹ thuật (`service/validators/`), và mỗi package tách ra có `service.go`, `errors.go` riêng. Tách hay gom package ở repo đang chạy là một task riêng, hỏi người dùng trước.
@@ -134,12 +135,31 @@ h.enqueueReceipt(reqCtx, order, middleware.GetRequestID(ctx))
 return httpserver.NewResponse(toOrderResponse(order)), nil
 ```
 
-- Bước có nhiều hơn một lời gọi thì thành method riêng của handler, đặt tên theo việc nó làm. Bước chỉ là một lời gọi thì gọi thẳng, không bọc thêm.
 - Luồng chính không thụt lề: gặp lỗi thì return, không dùng `else`.
 - Các bước trả `error` thường, không trả `*echo.HTTPError`, để job cũng dùng lại được.
 - Bước được phép hỏng mà request vẫn thành công (gửi biên nhận, báo tin) thì không trả lỗi. Nó tự log lỗi kèm việc cần làm tiếp.
 
 Có phân trang: `page, pageSize, offset := httpserver.NormalizePage(req.Page, req.PageSize)`, rồi `httpserver.NewPaginatedResponse(resp, httpserver.NewPagination(page, pageSize, total))`.
+
+### Khi nào tách hàm
+
+Áp dụng cho mọi hàm, gồm `Handle`, `Execute` của job, lượt chạy của scheduler và hàm transaction trong repo.
+
+**Mặc định viết thẳng.** Tách khi người đọc hiểu được đoạn đó qua tên hàm mà không cần mở thân hàm, và có ít nhất một điều sau, kể cả khi chỉ gọi một lần:
+
+- Là một quyết định nghiệp vụ có tên: tính phí, có được hoàn tiền không.
+- Cần test riêng nhiều nhánh mà không phải dựng database hay HTTP.
+- Có cách xử lý lỗi hoặc vòng đời riêng: transaction, retry, khóa, "hỏng thì chỉ log".
+- Khác mức chi tiết với luồng chính, ví dụ 30 dòng dựng nội dung cảnh báo nằm giữa các bước của đơn.
+- Lặp ở nơi khác và phải luôn đổi cùng nhau. Giống nhau tình cờ thì để lặp.
+
+Viết thẳng khi đoạn đó đơn giản và dùng một chỗ, khi tên hàm chỉ nhắc lại code, hoặc khi tách ra phải truyền nhiều biến và trả về nhiều giá trị (ranh giới cắt đang sai).
+
+Hàm quá 60 dòng thì xem lại theo các tiêu chí trên. Không có tiêu chí nào đúng thì để nguyên: hàm dài mà tuần tự vẫn dễ đọc hơn nhiều hàm vụn. Repo có `funlen` thì vẫn phải dưới mức trần của linter.
+
+### Đặt tên cho điều kiện
+
+Điều kiện nghiệp vụ có từ 3 vế trở lên thì gán vào biến bool có tên. Điều kiện lặp ở hai nơi thì thành method của struct: `order.IsAwaitingFunding()` thay cho `order.Status == StatusSubmitted && order.AwaitingFunding`. Được phép đổi từ trạng thái nào sang trạng thái nào thì do một hàm trong package nghiệp vụ quyết định, không so sánh rải rác.
 
 ### Endpoint tạo đơn hoặc chuyển tiền
 

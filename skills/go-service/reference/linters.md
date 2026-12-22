@@ -11,7 +11,8 @@ Viết theo kiểu chặt bên dưới luôn an toàn: code viết đúng kiểu
 - `mnd`: không có số "ma thuật". Đặt số vào `const` có tên.
 - `err113`: lỗi so sánh được phải là biến `Err...` khai báo sẵn.
 - `nilnil`: không `return nil, nil`. Nếu thật sự cần (cache miss), thêm `//nolint:nilnil` kèm lý do.
-- `funlen`: tối đa 80 dòng hoặc 60 câu lệnh một hàm. `lll`: tối đa 130 ký tự một dòng. Đây là mức trần của linter; `Handle` nên dài khoảng 40 dòng trở xuống (SKILL.md mục 3).
+- `funlen`: tối đa 80 dòng hoặc 60 câu lệnh một hàm. `lll`: tối đa 130 ký tự một dòng. Đây là mức trần của linter; khi nào tách hàm thì theo SKILL.md mục 3.
+- `depguard`: package nghiệp vụ không import echo, `httpserver`, `repo`, `provider`; không package nào trong `internal/` import `internal/service`. Gặp lỗi này thì truyền giá trị vào hoặc khai báo interface trong package nghiệp vụ, không thêm `//nolint`. Thêm thư mục kỹ thuật mới (`internal/<tên việc>/`) cần gọi repo hay provider thì thêm tên nó vào danh sách loại trừ trong `.golangci.yaml`.
 - `tagalign`: tag xếp theo bảng chữ cái và thẳng cột. `tagliatelle`: tag `json` viết camelCase, trừ struct cho dữ liệu bên ngoài (xem "Cách viết tên" ở mục 3).
 - `gci`: import chia hai nhóm: thư viện chuẩn, rồi mọi thứ còn lại (gồm cả module của chính tổ chức).
 - `godot`: comment kết thúc bằng dấu chấm.
