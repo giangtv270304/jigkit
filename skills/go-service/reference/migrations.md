@@ -1,9 +1,9 @@
-# Migration (go-service)
+# Migrations
 
-- Tạo bằng `make migrate-create MIGRATION=<tên>`. File theo dạng `NNNNNN_<tên>.up.sql` và `.down.sql`.
-- Không bao giờ sửa migration đã merge. Muốn đổi thì thêm migration mới.
-- `down.sql` phải đảo ngược đúng `up.sql`.
-- Bảng tên số ít, snake_case (`api_key`, `widget`). Luôn có `id`, `created_at`, `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT NOW()`). Thêm `created_by`/`updated_by` khi có người thao tác.
-- Ràng buộc nằm trong database: `NOT NULL`, `CHECK`, unique index (kể cả unique có điều kiện `WHERE revoked_at IS NULL`). Code không phải nơi duy nhất giữ tính đúng đắn.
-- Đặt tên index: `idx_<bảng>_<cột>`, unique: `uniq_<bảng>_<ý nghĩa>`.
-- Thêm cột vào bảng lớn: cột mới phải cho phép NULL hoặc có DEFAULT, để code cũ vẫn chạy trong lúc deploy.
+- Create one with `make migrate-create MIGRATION=<name>`. Files are `NNNNNN_<name>.up.sql` and `.down.sql`.
+- Never edit a merged migration. Add a new one.
+- `down.sql` reverses exactly what `up.sql` does.
+- Table names are singular snake_case (`api_key`, `widget`). Every table has `id`, `created_at`, `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT NOW()`). Add `created_by`/`updated_by` when a person makes the change.
+- Constraints live in the database: `NOT NULL`, `CHECK`, unique indexes (including partial ones such as `WHERE revoked_at IS NULL`). Code is not the only guard of correctness.
+- Index names: `idx_<table>_<column>`; unique: `uniq_<table>_<meaning>`.
+- A new column on a large table must allow NULL or have a DEFAULT, so old code keeps running during the deploy.

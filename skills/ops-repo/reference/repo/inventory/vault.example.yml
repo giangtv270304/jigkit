@@ -1,5 +1,0 @@
-# Keys that inventory/group_vars/<env>/vault.yml must contain. Names only, never real values.
-vault_registry_pull_token: ""
-vault_postgres_admin_password: ""
-vault_valkey_password: ""
-vault_user_service_db_password: ""

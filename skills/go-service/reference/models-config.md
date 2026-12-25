@@ -1,10 +1,10 @@
-# Model, config, main (go-service)
+# Structs, config, main
 
-- Struct chỉ dùng để đọc/ghi database (chỉ có tag `db`): viết thẳng trong package `repo`, ngay trong file query chính của bảng đó (`get_widget.go`). Các file khác lấy ra dùng (`repo.Widget`). Không tạo thư mục `internal/model` cho loại này.
-- Struct mang cả tag `json` và tag `db` (ví dụ được lưu vào cache dưới dạng JSON, hoặc đọc từ cột JSON): đặt trong `internal/model/<tên>.go`.
-- Không trả struct của bảng thẳng ra API: luôn chuyển sang `XResponse` (`toWidgetResponse`).
-- Không tách file cho thứ nhỏ: const danh sách cột, struct của bảng, response dùng chung, hàm chuyển đổi, hàm phụ vài dòng. Viết chúng vào file đang dùng chúng nhiều nhất; file khác trong cùng package lấy ra dùng. Chỉ tách file mới khi nó là một hàm public mới của repo, một endpoint mới, hoặc một quy tắc nghiệp vụ (SKILL.md mục 2).
-- Cột có thể NULL dùng con trỏ: `*time.Time`, `*string`. Tiền dùng `decimal.Decimal`.
-- Config: một struct, nhóm theo phần (HTTP, metric, Postgres, Valkey, Keycloak, nhà cung cấp). Mỗi trường có `env` và `envDefault`. Secret và URL bắt buộc dùng `,required`, không có default. Mỗi biến mới phải có trong `.env.example`.
-- `main.go` theo đúng `reference/main.go`: `main` gọi `run`; `run` tạo config, client, repo, service; `runner.New(...).Run()`, trong đó Postgres và Valkey là `WithInfrastructureService` (tắt sau cùng), server, hàng đợi và việc theo lịch là `WithCoreService`. Mỗi client có một hàm `newXClient(cfg)` trả `(client, error)`. Route nằm trong `registerRoutes`.
-- **Bẫy:** `postgres.New` của gframework ghi đè giá trị mặc định của pgx. `HealthCheckPeriod: 0` làm chương trình panic (`non-positive interval for NewTicker`). Luôn điền đủ mọi trường của `postgres.Config`.
+- A struct used only to read and write the database (only `db` tags) lives in the `repo` package, in the main query file of its table (`get_widget.go`). Other files use it as `repo.Widget`. Do not create `internal/model` for these.
+- A struct with both `json` and `db` tags (for example cached as JSON, or read from a JSON column) lives in `internal/model/<name>.go`.
+- Never return a table struct from an API: convert it to an `XResponse` (`toWidgetResponse`).
+- Do not create a file for something small: a column list, a table struct, a shared response, a converter, a helper of a few lines. Put it in the file that uses it most. A new file is for a new public repo function, a new endpoint or a business rule.
+- Nullable columns are pointers: `*time.Time`, `*string`. Money is `decimal.Decimal`.
+- Config is one struct, grouped by part (HTTP, metrics, Postgres, Valkey, Keycloak, providers). Each field has `env` and `envDefault`. Secrets and required URLs use `,required` and have no default. Every new variable is in `.env.example`.
+- `main.go` follows `reference/main.go`: `main` calls `run`; `run` creates config, clients, repo and service; then `runner.New(...).Run()`, where Postgres and Valkey are `WithInfrastructureService` (stopped last) and the server, queues and scheduled jobs are `WithCoreService`. Each client has a `newXClient(cfg)` that returns `(client, error)`. Routes live in `registerRoutes`.
+- **Trap:** gframework's `postgres.New` overrides pgx defaults. `HealthCheckPeriod: 0` makes the program panic (`non-positive interval for NewTicker`). Always fill in every field of `postgres.Config`.

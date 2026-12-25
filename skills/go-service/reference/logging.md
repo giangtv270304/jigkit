@@ -1,15 +1,16 @@
-# Log (go-service)
+# Logging
 
-Mục tiêu: tra được lỗi trên Grafana/Loki mà không cần đọc code. Log chi tiết nghĩa là mỗi dòng có đủ field để lọc, không phải nhiều dòng. Log thừa làm Loki chậm và làm dòng cần tìm bị chìm.
+Goal: find a failure in Grafana/Loki without reading the code. A detailed log has enough fields to filter on, not many lines. Extra lines slow Loki down and bury the one you need.
 
-## Cách viết
-- Dùng `h.log` (logger mà `ExecuteStandardized` truyền vào, có `handler`). Ngoài handler, nhận `zerolog.Logger` qua constructor. Không dùng logger global `log.Info()` trong code nghiệp vụ.
-- gframework (đã kiểm tra tới v1.10.3) không gắn `request_id` vào `h.log`. Muốn có thì service cần middleware `ContextLogger`, đặt ngay sau `middleware.RequestID`. Chép `internal/middleware/context_logger.go`. Thiếu middleware này thì log của handler không lọc được theo `request_id`. Trước khi viết log, kiểm tra repo đã có nó chưa.
-- `main.go` gán `zlog.Logger = logger` (`github.com/rs/zerolog/log`), vì gframework ghi log request và log lỗi qua logger global đó. Thiếu dòng này thì các log đó không có khóa `service`.
-- Log là JSON một dòng ra stdout. Không dùng `ConsoleWriter` ở môi trường chạy thật, vì bộ thu log đọc `level` từ JSON.
-- Khóa log viết snake_case: `.Str("widget_id", id).Int("tenant_id", tenantID)`.
-- `Msg` viết chữ thường, ngắn, thì quá khứ cho sự kiện: `"widget created"`, `"cache get failed"`. Gợi ý cho người vận hành đặt trong `Msg`, không đặt trong comment.
-- Một dòng hay nhiều dòng: viết trên một dòng khi chuỗi log có tối đa 2 field (`Err` cũng tính là một field) và dòng không quá 100 ký tự. Dài hơn thì xuống dòng, mỗi lời gọi một dòng, dấu chấm ở cuối dòng trước. Không viết kiểu nửa nọ nửa kia (vài field một dòng).
+## How to write a log line
+
+- Use `h.log` (the logger from `ExecuteStandardized`, which carries `handler`). Outside handlers, take a `zerolog.Logger` through the constructor. Do not use the global `log.Info()` in business code.
+- gframework (checked up to v1.10.3) does not put `request_id` in `h.log`. The service needs the `ContextLogger` middleware right after `middleware.RequestID`: copy `internal/middleware/context_logger.go`. Without it, handler logs cannot be filtered by `request_id`. Check that the repo has it before you write logs.
+- `main.go` sets `zlog.Logger = logger` (`github.com/rs/zerolog/log`), because gframework writes request and error logs through that global logger. Without it those lines have no `service` key.
+- Logs are single-line JSON on stdout. No `ConsoleWriter` in real environments, because the collector reads `level` from the JSON.
+- Keys are snake_case: `.Str("widget_id", id).Int("tenant_id", tenantID)`.
+- `Msg` is lowercase, short, and in the past tense for events: `"widget created"`, `"cache get failed"`. Hints for operators go in `Msg`, not in a comment.
+- Write the chain on one line when it has at most 2 fields (`Err` counts as one) and fits in 100 characters. Otherwise put one call per line, with the dot at the end of the previous line. Do not mix the two.
   ```go
   h.log.Info().Str("widget_id", id).Msg("widget renamed")
 
@@ -20,71 +21,79 @@ Mục tiêu: tra được lỗi trên Grafana/Loki mà không cần đọc code.
   	Str("label", label).
   	Msg("widget rename failed")
   ```
-- Thứ tự trong chuỗi: `Err(err)` trước, rồi mã định danh (`tenant_id`, `widget_id`...), rồi các field khác, `Msg` luôn ở cuối.
+- Order: `Err(err)` first, then ids (`tenant_id`, `widget_id`...), then other fields, `Msg` last.
 
-## Log ở đâu
-| Chỗ | Level | Field bắt buộc |
+## Where to log
+
+| Where | Level | Required fields |
 |---|---|---|
-| Mỗi request HTTP | gframework tự ghi, không tự viết thêm | |
-| Lỗi: chỉ ở tầng xử lý lỗi đó | Error hoặc Warn | `Err(err)` và mọi id đang có |
-| Mỗi lần gọi bên ngoài (provider, service khác) | Info khi xong; Warn hoặc Error khi lỗi | `provider`, `op`, `http_status`, `duration_ms`, `attempt` |
-| Thay đổi dữ liệu quan trọng: tạo, đổi trạng thái, thu hồi, chuyển tiền | Info | id của đối tượng và trạng thái mới |
-| Quyết định làm đổi kết quả: bỏ qua một bước, chọn route, retry | Info hoặc Warn | `reason` và dữ liệu dẫn tới quyết định |
-| Job nền và worker: bắt đầu, xong, lỗi | Info hoặc Error | `task_id`, `attempt`, `duration_ms` |
-| Khởi động service | Info | cấu hình không bí mật: port, level, các flag |
+| Each HTTP request | written by gframework, do not add your own | |
+| Errors: only in the layer that handles them | Error or Warn | `Err(err)` and every id at hand |
+| Each external call (provider, another service) | Info when done; Warn or Error on failure | `provider`, `op`, `http_status`, `duration_ms`, `attempt` |
+| Important data changes: create, status change, revoke, money movement | Info | the object's id and its new state |
+| Decisions that change the result: skipped step, chosen route, retry | Info or Warn | `reason` and the data behind the decision |
+| Background jobs and workers: start, done, failed | Info or Error | `task_id`, `attempt`, `duration_ms` |
+| Service startup | Info | non-secret config: port, level, flags |
 
-Không log:
-- Mỗi lần đọc thành công.
-- Từng phần tử trong vòng lặp ở level Info.
-- Trong hàm repo. Repo bọc lỗi (`fmt.Errorf("failed to get user: %w", err)`) rồi trả lên.
-- Cùng một lỗi ở nhiều tầng.
+Do not log:
 
-Lỗi mà handler trả về: xem phiên bản gframework trong `go.mod`.
-- **v1.10.0 trở lên:** gframework tự log mỗi lỗi một dòng, 4xx là Warn, 5xx là Error, có `handler`, `path`, `status_code`, `request_id` và lỗi gốc. Handler không log lại. Id nào cần để tra mà không có trong `path` thì đưa vào lúc bọc lỗi: `fmt.Errorf("failed to charge order %s: %w", orderID, err)`.
-- **Dưới v1.10.0:** gframework không log lỗi đó. Handler tự log lỗi 5xx đúng một lần, ngay trước khi trả `httpserver.InternalError`. Lỗi 4xx do input của người gọi thì ghi Warn, hoặc không ghi.
+- Every successful read.
+- Each item of a loop at Info level.
+- Inside repo functions. The repo wraps the error (`fmt.Errorf("failed to get user: %w", err)`) and returns it.
+- The same error in several layers.
 
-## Chọn level
-- **Error**: request thất bại vì lỗi của mình, hoặc cần người xử lý. Mỗi dòng Error phải đáng được cảnh báo.
-- **Warn**: chuyện bất thường nhưng đã xử lý: bên ngoài trả 4xx, retry, bỏ qua một bước.
-- **Info**: sự kiện nghiệp vụ ở bảng trên.
-- **Debug**: chi tiết để tra lỗi, như payload đã che hay giá trị trung gian. Tắt ở prod bằng biến `LOG_LEVEL`, bật tạm khi cần.
+Errors a handler returns depend on the gframework version in `go.mod`:
 
-## Khóa field chung
-Dùng đúng tên này trong mọi repo, để một câu lọc trên Loki chạy được với mọi service.
+- **v1.10.0 and later:** gframework logs each error once, 4xx as Warn and 5xx as Error, with `handler`, `path`, `status_code`, `request_id` and the original error. The handler does not log it again. If you need an id that is not in `path`, add it while wrapping: `fmt.Errorf("failed to charge order %s: %w", orderID, err)`.
+- **Below v1.10.0:** gframework does not log it. The handler logs 5xx errors exactly once, just before it returns `httpserver.InternalError`. A 4xx caused by the caller's input is a Warn, or not logged.
 
-| Khóa | Nghĩa |
+## Levels
+
+- **Error**: the request failed because of us, or someone must act. Every Error line should deserve an alert.
+- **Warn**: unusual but handled: an external 4xx, a retry, a skipped step.
+- **Info**: the business events in the table above.
+- **Debug**: details for an investigation, such as a masked payload or intermediate values. Off in production through `LOG_LEVEL`, turned on briefly when needed.
+
+## Shared field keys
+
+Use these exact names in every repo, so one Loki query works for every service.
+
+| Key | Meaning |
 |---|---|
-| `request_id` | middleware `ContextLogger` gắn (xem mục Cách viết). Phải đi theo vào goroutine và job nền |
-| `tenant_id` | id số của tenant |
-| `user_id` | UUID công khai của user, là id mà API và các service khác dùng |
-| `user_db_id` | id số của user trong DB, khi cần. Không ghi id số dưới khóa `user_id` |
-| `provider`, `op` | tên provider viết thường; tên thao tác, ví dụ `submit_kyc` |
-| `order_id`, `task_id`, `session_id` | id của đối tượng |
-| `duration_ms` | số nguyên (`.Int64("duration_ms", d.Milliseconds())`), không dùng chuỗi như `"1.2s"` |
-| `reason` | lý do của một quyết định, viết ngắn bằng snake_case: `missing_fields`, `provider_disabled` |
+| `request_id` | set by the `ContextLogger` middleware. Must follow into goroutines and background jobs |
+| `tenant_id` | the tenant's numeric id |
+| `user_id` | the user's public UUID, the id used by APIs and other services |
+| `user_db_id` | the user's numeric database id, when needed. Never log it as `user_id` |
+| `provider`, `op` | provider name in lowercase; operation name, for example `submit_kyc` |
+| `order_id`, `task_id`, `session_id` | the object's id |
+| `duration_ms` | an integer (`.Int64("duration_ms", d.Milliseconds())`), not a string such as `"1.2s"` |
+| `reason` | why a decision was made, short snake_case: `missing_fields`, `provider_disabled` |
 
-Repo đang dùng khóa camelCase (xem "Go notes" trong `.claude/project.md`) thì giữ camelCase, nhưng dùng cùng nghĩa: `userId`, `durationMs`.
+A repo that already uses camelCase keys keeps them, with the same meaning: `userId`, `durationMs`.
 
-## Log trong goroutine và job nền
-- Truyền logger đã có `request_id` vào, hoặc lấy từ context bằng `zerolog.Ctx(ctx)`. Không dùng logger gốc của struct, vì logger đó không có `request_id`.
+## Goroutines and background jobs
+
+- Pass in a logger that already has `request_id`, or take it from the context with `zerolog.Ctx(ctx)`. Do not use the struct's base logger, which has no `request_id`.
   ```go
   log := zerolog.Ctx(reqCtx).With().Str("user_id", userUUID).Logger()
   bgCtx := log.WithContext(context.WithoutCancel(reqCtx))
   go h.notifier.Send(bgCtx, userUUID)
-  // bên trong: zerolog.Ctx(ctx).Info().Msg("notification sent")
+  // inside: zerolog.Ctx(ctx).Info().Msg("notification sent")
   ```
-- Job đưa vào taskqueue: đưa `request_id` vào payload, rồi worker gắn lại vào logger.
-- Như vậy một lần gọi API và mọi việc nền nó sinh ra đều tra được bằng cùng một `request_id`.
+- For a taskqueue job, put `request_id` in the payload and let the worker add it back to its logger.
+- One API call and all the background work it starts can then be found with one `request_id`.
 
-## Tra trên Grafana (Loki)
-- Label chỉ gồm `service` và `level`. Không đưa id vào label: mỗi giá trị label mới tạo ra một luồng mới, và Loki chậm dần.
-- Lọc theo id bằng JSON:
+## Searching in Grafana (Loki)
+
+- The only labels are `service` and `level`. Never use an id as a label: each new value creates a new stream and slows Loki down.
+- Filter ids through JSON:
   - `{service="<svc>", level="error"} | json`
   - `{service="<svc>"} | json | user_id="<uuid>"`
-  - `{service=~".+"} | json | request_id="<id>"`: lần theo một request qua nhiều service.
+  - `{service=~".+"} | json | request_id="<id>"`: follow one request across services.
 
-## Không bao giờ log
-- Secret, API key đầy đủ, token, header `Authorization`, mật khẩu, số thẻ.
-- Dữ liệu cá nhân và dữ liệu KYC: họ tên, email, phone, ngày sinh, số giấy tờ, địa chỉ, ảnh. Định danh user bằng `user_id`.
-- Body request hoặc response có các thứ trên.
-- Chuỗi lỗi hoặc body lỗi của bên ngoài khi chưa làm sạch. Chúng có thể chứa dữ liệu user. Chỉ log mã lỗi, `http_status` và thông điệp đã cắt bỏ dữ liệu.
+## Never log
+
+- Secrets, full API keys, tokens, the `Authorization` header, passwords, card numbers.
+- Personal and KYC data: name, email, phone, date of birth, document numbers, address, images. Identify a user by `user_id`.
+- Request or response bodies that contain any of the above.
+- Raw error strings or bodies from external systems, which may contain user data. Log only the error code, `http_status` and a message with the data removed.

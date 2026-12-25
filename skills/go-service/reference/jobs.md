@@ -1,40 +1,40 @@
-# Việc chạy nền và việc theo lịch (go-service)
+# Background and scheduled jobs
 
-## Hàng đợi
+## Queue
 
-Dùng `gframework/taskqueue`. Mẫu: `internal/job/send_receipt.go` và `newReceiptQueue` trong `main.go`.
+Use `gframework/taskqueue`. Samples: `internal/job/send_receipt.go` and `newReceiptQueue` in `main.go`.
 
-Những điều `taskqueue` **không** làm giúp (đọc source v1.10.3):
+What `taskqueue` does **not** do for you (read from the v1.10.3 source):
 
-- **Không chạy lại job bị lỗi.** `Execute` trả lỗi khi service đang chạy thì task bị xóa khỏi hàng đợi. Việc không được phép mất (tiền, trạng thái đơn) thì ghi trạng thái vào database và có việc theo lịch quét lại. Không chỉ dựa vào hàng đợi.
-- **Không tự lấy lại task dở dang** khi service sập hoặc tắt giữa chừng. Phải có người gọi `RecoverStale`. Mẫu: `internal/scheduler/recover_receipts.go`.
-- **Không chặn chạy hai lần.** Task dở dang sẽ chạy lại, dù lần trước có thể đã gửi xong. Job phải chịu được việc đó: gửi kèm một id cố định cho bên nhận, hoặc kiểm tra trạng thái trong database trước.
-- **Không giữ hai payload cho cùng một `Task.ID`.** Payload sau ghi đè payload trước. `Task.ID` phải là duy nhất cho mỗi việc, ví dụ id của đơn.
+- **It does not retry a failed job.** If `Execute` returns an error while the service is running, the task is removed. For work that must not be lost (money, order status), store the state in the database and have a scheduled job pick it up again. Do not rely on the queue alone.
+- **It does not reclaim unfinished tasks by itself** when the service crashes or stops midway. Something must call `RecoverStale`. Sample: `internal/scheduler/recover_receipts.go`.
+- **It does not prevent a second run.** An unfinished task runs again, even if the previous run had already sent its result. The job must tolerate that: send a fixed id to the receiver, or check the state in the database first.
+- **It does not keep two payloads for one `Task.ID`.** The later payload overwrites the earlier one. `Task.ID` must be unique per piece of work, for example the order id.
 
-`RecoverStale` có hai bẫy, cả hai làm job đang bình thường bị chạy thêm lần nữa:
+`RecoverStale` has two traps. Both make a healthy job run one more time:
 
-- **Tuổi của task tính từ lúc lấy khỏi hàng đợi, gồm cả lúc chờ worker rảnh.** Vì vậy `staleAfter` phải lớn hơn `(buffer / số worker + 2) x thời gian chạy tối đa`. Mặc định là buffer 100, 10 worker, 30 giây, tức là hơn 6 phút. Mẫu đặt `WithBufferSize(1)` để 2 phút là đủ.
-- **Hai bản service cùng gọi thì một task bị đẩy vào hai lần.** Phải bọc bằng khóa `gframework/distlock`.
+- **A task's age counts from the moment it leaves the queue, including the wait for a free worker.** So `staleAfter` must be greater than `(buffer / workers + 2) x maximum run time`. The defaults are buffer 100, 10 workers, 30 seconds, which means more than 6 minutes. The sample sets `WithBufferSize(1)` so that 2 minutes is enough.
+- **When two instances of the service call it together, a task is queued twice.** Wrap it in a `gframework/distlock` lock.
 
-Cách viết job:
+Writing a job:
 
-- Payload chỉ có id và `request_id`. Job tự đọc dữ liệu mới nhất từ database. Không đặt dữ liệu cá nhân hay secret vào payload.
-- Job trả `error` thường và gọi cùng package nghiệp vụ với endpoint. Không chép lại quy tắc.
-- Job tự log một dòng khi xong hoặc lỗi, có `request_id`, `task_id`, `duration_ms`. `taskqueue` cũng log một dòng "Task failed" nhưng dòng đó không có `request_id`.
-- Phân biệt lỗi thật với service đang tắt (`ctx.Err()` là `context.Canceled`). Khi đang tắt thì task sẽ chạy lại, nên không được bảo người vận hành làm tay.
-- Đưa việc vào hàng đợi từ handler thì dùng `context.WithoutCancel` kèm timeout, để client ngắt kết nối không làm mất việc.
-- Khóa hàng đợi có tên service ở đầu (`example-service:send_receipt`), vì nhiều service có thể dùng chung một Valkey.
-- Handler nhận hàng đợi qua interface `TaskQueue` trong `service.go`, để test dùng fake.
+- The payload holds only ids and `request_id`. The job reads the latest data from the database. Never put personal data or secrets in the payload.
+- The job returns a plain `error` and calls the same business package as the endpoint. Do not copy the rule.
+- The job logs one line when it finishes or fails, with `request_id`, `task_id`, `duration_ms`. `taskqueue` also logs "Task failed", but without `request_id`.
+- Tell a real failure from a shutdown (`ctx.Err()` is `context.Canceled`). On shutdown the task will run again, so do not tell the operator to do it by hand.
+- When a handler enqueues work, use `context.WithoutCancel` with a timeout, so a client disconnect does not lose the work.
+- The queue key starts with the service name (`example-service:send_receipt`), because several services may share one Valkey.
+- Handlers take the queue through the `TaskQueue` interface in `service.go`, so tests can use a fake.
 
-## Việc theo lịch
+## Scheduled jobs
 
-Mẫu: `internal/scheduler/recover_receipts.go`. Đăng ký trong `main.go` bằng `runner.WithCoreService`.
+Sample: `internal/scheduler/recover_receipts.go`. Register it in `main.go` with `runner.WithCoreService`.
 
-- Một việc một file. `Start` chạy một lần ngay khi khởi động, rồi lặp bằng `time.Ticker` tới khi context bị hủy.
-- Bọc mỗi lượt bằng `distlock.TryWithLock`, để hai bản service không cùng làm. Cho lượt chạy một timeout không dài hơn thời hạn khóa.
-- Một lượt lỗi thì log rồi chờ lượt sau. Không trả lỗi khỏi `Start`, vì trả lỗi làm cả service dừng.
-- Khóa có thể hết hạn giữa chừng, nên việc đụng tới tiền vẫn phải an toàn khi chạy hai lần.
+- One job per file. `Start` runs once at startup, then repeats with `time.Ticker` until the context is cancelled.
+- Wrap each run in `distlock.TryWithLock`, so two instances do not work at the same time. Give the run a timeout no longer than the lock's lifetime.
+- When a run fails, log it and wait for the next one. Do not return the error from `Start`, because that stops the whole service.
+- The lock can expire midway, so work that touches money must still be safe to run twice.
 
-## Kết quả từ bên ngoài
+## Results from external systems
 
-Provider trả 4xx là bị từ chối. 5xx hoặc timeout là **chưa rõ kết quả**, bên kia có thể đã làm rồi. Tách hai lỗi này như `ErrRejected` và `ErrUnknownOutcome` trong `internal/provider/notifier/client.go`. Với tiền, chưa rõ kết quả thì tra lại trạng thái, không hoàn và không gửi lại bằng id mới.
+A 4xx from a provider means rejected. A 5xx or a timeout means **unknown outcome**: the other side may have done it. Keep the two apart, like `ErrRejected` and `ErrUnknownOutcome` in `internal/provider/notifier/client.go`. With money and an unknown outcome, look up the status; do not refund and do not resend with a new id.

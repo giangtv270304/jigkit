@@ -1,5 +1,0 @@
-# Only what differs from config.yml. Keys under env are merged.
-cpus: 1.0
-memory: 512m
-env:
-  LOG_LEVEL: info

@@ -1,23 +1,23 @@
-# Sửa repo đã có sẵn code (go-service)
+# Working in a repo that already has code
 
-- Giữ cấu trúc thư mục của repo. Chỉ áp dụng 5 quy tắc ở đầu SKILL.md cho code mới. Không chuyển file cũ, không sửa code cũ cho giống skill, trừ khi người dùng yêu cầu.
-- Không nâng phiên bản gframework, Go hay golangci-lint trong một task khác.
+- Keep the repo's folder structure. Apply `SKILL.md` to new code only. Do not move old files or rewrite old code to match the skill unless the user asks.
+- Do not upgrade gframework, Go or golangci-lint inside another task.
 
-## Theo kiểu của repo
+## Follow the repo's style
 
-Ba quy ước theo **đa số code của repo đó**, để một repo không bị trộn hai kiểu: khóa log, cách báo "không tìm thấy", cách bọc lỗi. Ví dụ có repo dùng khóa camelCase, trả `(nil, false, nil)` và bọc lỗi ngắn (`"get card: %w"`). Xem "Go notes" trong `.claude/project.md` của dự án, hoặc đếm nhanh bằng grep (`grep -rc 'nil, false, nil' internal/repo`). Nói ra lựa chọn này khi bàn giao.
+Three conventions follow **the majority of the code in that repo**, so one repo does not mix two styles: log keys, how "not found" is reported, and how errors are wrapped. For example, a repo may use camelCase keys, return `(nil, false, nil)` and wrap errors briefly (`"get card: %w"`). Check the repo's `CLAUDE.md`, or count with grep (`grep -rc 'nil, false, nil' internal/repo`). State the choice at handover.
 
-Đa số không thắng một điều cấm: code mới vẫn không để `pgx.ErrNoRows` lọt ra khỏi repo, và không trả `err.Error()` cho người gọi.
+The majority does not override a ban: new code still never lets `pgx.ErrNoRows` leave the repo package and never returns `err.Error()` to the caller.
 
-## Repo dùng `baseHandler`
+## Repos that use `baseHandler`
 
-Không thêm trường vào `baseHandler`. Endpoint mới có struct riêng, nhận đúng thứ nó dùng.
+Do not add fields to `baseHandler`. A new endpoint has its own struct and takes only what it uses.
 
-Ngoại lệ: endpoint cần một quy tắc đang là method của `baseHandler` (điều kiện thẻ, cách tính phí) thì nhúng `baseHandler` như các handler bên cạnh. Không chép quy tắc đó ra chỗ thứ hai, vì hai bản sẽ lệch nhau.
+Exception: when the endpoint needs a rule that is already a method of `baseHandler` (card eligibility, fee calculation), embed `baseHandler` like the handlers next to it. Do not copy the rule, because the two copies will drift apart.
 
-## Repo trả `(nil, false, nil)`
+## Repos that return `(nil, false, nil)`
 
-Không có lỗi để đưa vào `toHTTPError`, và đưa `nil` vào sẽ ra 500. Khai báo lỗi trong `service/errors.go`:
+There is no error to pass to `toHTTPError`, and passing `nil` gives a 500. Declare the error in `service/errors.go`:
 
 ```go
 if !found {
@@ -25,9 +25,9 @@ if !found {
 }
 ```
 
-## gframework dưới v1.10.0
+## gframework below v1.10.0
 
-gframework không log lỗi mà handler trả về. Handler tự log lỗi 5xx đúng một lần:
+gframework does not log the error a handler returns. The handler logs 5xx errors itself, exactly once:
 
 ```go
 func (h *CreateCardHandler) fail(err error) *echo.HTTPError {
@@ -40,6 +40,6 @@ func (h *CreateCardHandler) fail(err error) *echo.HTTPError {
 }
 ```
 
-`Handle` khi đó viết `return nil, h.fail(err)`.
+`Handle` then writes `return nil, h.fail(err)`.
 
-Dưới v1.7.0 chưa có `httpserver.ErrorResponse`: trong swag ghi `{object} echo.HTTPError`.
+Below v1.7.0 there is no `httpserver.ErrorResponse`: use `{object} echo.HTTPError` in swag.

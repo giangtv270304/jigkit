@@ -1,29 +1,31 @@
-# Linter: những lỗi AI hay mắc (go-service)
+# Linters: common mistakes
 
-**Lint theo cấu hình của chính repo đó.** Mỗi repo có thể có cấu hình riêng: `.golangci.yaml` chặt, một bản ít linter hơn, hoặc không có cấu hình (golangci-lint dùng bộ mặc định). Xem file cấu hình trong repo trước khi viết. Mục "Go notes" trong `.claude/project.md` của dự án ghi repo nào dùng cấu hình nào, nếu có.
+**Lint with the repo's own config.** Repos differ: a strict `.golangci.yaml`, a smaller set, or no config (golangci-lint uses its defaults). Read the repo's config before you write code.
 
-Code mới phải qua lint của repo đó. Không bật thêm linter cho repo cũ trong một task khác: việc đó là một task riêng, vì nó làm hiện ra hàng trăm lỗi ở code cũ. Repo mới chép `reference/golangci.yaml` thành `.golangci.yaml` (cấu hình chặt, định dạng v2).
+New code must pass that repo's lint. Do not enable more linters in an old repo inside another task, because that surfaces hundreds of errors in old code. A new repo copies `reference/golangci.yaml` to `.golangci.yaml` (strict, v2 format).
 
-Viết theo kiểu chặt bên dưới luôn an toàn: code viết đúng kiểu chặt cũng qua lint lỏng. Đây là những lỗi AI hay mắc khi gặp cấu hình chặt:
-- `exhaustruct`: struct literal phải ghi đủ mọi trường, kể cả giá trị rỗng (`Pagination: nil`). Ngoại lệ: struct cấu hình test, và `Config` của gframework khi trường bỏ trống có giá trị mặc định an toàn (không phải `postgres.Config`), kèm `//nolint:exhaustruct // <lý do>`.
-- `wsl`, `nlreturn`: một dòng trống trước `return`, trước và sau khối `if`/`for` khi khối đứng cạnh lệnh khác, và sau khai báo `var`.
-- `varnamelen`: tên biến tối thiểu 3 ký tự, trừ `id`, `db`, `ctx`, `err`, `v1` (cấu hình mẫu thêm `v2`). Viết `dbTx`, `testCase`, không viết `tx`, `tc`.
-- `mnd`: không có số "ma thuật". Đặt số vào `const` có tên.
-- `err113`: lỗi so sánh được phải là biến `Err...` khai báo sẵn.
-- `nilnil`: không `return nil, nil`. Nếu thật sự cần (cache miss), thêm `//nolint:nilnil` kèm lý do.
-- `funlen`: tối đa 80 dòng hoặc 60 câu lệnh một hàm. `lll`: tối đa 130 ký tự một dòng. Đây là mức trần của linter; khi nào tách hàm thì theo SKILL.md mục 3.
-- `depguard`: package nghiệp vụ không import echo, `httpserver`, `repo`, `provider`; không package nào trong `internal/` import `internal/service`. Gặp lỗi này thì truyền giá trị vào hoặc khai báo interface trong package nghiệp vụ, không thêm `//nolint`. Thêm thư mục kỹ thuật mới (`internal/<tên việc>/`) cần gọi repo hay provider thì thêm tên nó vào danh sách loại trừ trong `.golangci.yaml`.
-- `tagalign`: tag xếp theo bảng chữ cái và thẳng cột. `tagliatelle`: tag `json` viết camelCase, trừ struct cho dữ liệu bên ngoài (xem "Cách viết tên" ở mục 3).
-- `gci`: import chia hai nhóm: thư viện chuẩn, rồi mọi thứ còn lại (gồm cả module của chính tổ chức).
-- `godot`: comment kết thúc bằng dấu chấm.
-- `ireturn`, `nonamedreturns`: trả type cụ thể, không đặt tên cho giá trị trả về.
-- `gochecknoglobals`: không có biến global, trừ biến `Err...`.
+Code written for the strict config also passes a loose one. The usual mistakes under the strict config:
 
-Lệnh kiểm tra: `make lint`. Phiên bản golangci-lint phải khớp định dạng cấu hình của repo:
-- Cấu hình có dòng `version: "2"`: dùng golangci-lint v2.
-- Cấu hình không có dòng đó: dùng v1.64.8. Bản này không chạy được với repo khai báo Go mới hơn bản Go đã build ra nó. Gặp lỗi "Go language version ... is lower than the targeted Go version" thì báo người dùng, không tự đổi cấu hình của repo.
-- Repo không có cấu hình: dùng v2, vì v2 chạy được bộ mặc định mà không cần file.
+- `exhaustruct`: a struct literal lists every field, including empty ones (`Pagination: nil`). Exceptions: test config structs, and gframework's `Config` when a missing field has a safe default (not `postgres.Config`), with `//nolint:exhaustruct // <reason>`.
+- `wsl`, `nlreturn`: a blank line before `return`, around `if`/`for` blocks next to other statements, and after a `var` declaration.
+- `varnamelen`: names have at least 3 characters, except `id`, `db`, `ctx`, `err`, `v1` (the sample config adds `v2`). Write `dbTx`, `testCase`, not `tx`, `tc`.
+- `mnd`: no magic numbers. Put them in a named `const`.
+- `err113`: an error that callers compare is a declared `Err...` variable.
+- `nilnil`: no `return nil, nil`. If it is really needed (cache miss), add `//nolint:nilnil` with a reason.
+- `funlen`: at most 80 lines or 60 statements per function. `lll`: at most 130 characters per line. These are upper limits, not a reason to split a function.
+- `depguard`: business packages do not import echo, `httpserver`, `repo` or `provider`; no package in `internal/` imports `internal/service`. Pass the value in or declare an interface in the business package; do not add `//nolint`. A new technical folder (`internal/<job>/`) that must call repo or provider goes on the exception list in `.golangci.yaml`.
+- `tagalign`: tags are in alphabetical order and aligned. `tagliatelle`: `json` tags are camelCase, except structs for external data (see `naming.md`).
+- `gci`: two import groups: the standard library, then everything else, including your own organization's modules.
+- `godot`: comments end with a period.
+- `ireturn`, `nonamedreturns`: return concrete types, without named results.
+- `gochecknoglobals`: no global variables except `Err...`.
 
-Makefile của repo cũ chỉ cài v1.64.8 khi máy chưa có golangci-lint, nên `make lint` có thể chạy sai phiên bản. Kiểm tra bằng `golangci-lint --version`. Nếu sai, chạy thẳng đúng phiên bản: `go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8 run ./...` (v1) hoặc `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...` (v2).
+Check with `make lint`. The golangci-lint version must match the config format:
 
-`Makefile` mẫu gọi golangci-lint và swag bằng `go run ...@<phiên bản>`, để công cụ luôn đúng phiên bản và được build bằng đúng bản Go của repo. Công cụ cài sẵn trên máy mà build bằng Go cũ hơn thì hỏng với repo Go 1.27: `swag` báo `method must have no type parameters`.
+- The config has `version: "2"`: use golangci-lint v2.
+- The config does not have that line: use v1.64.8. It cannot lint a repo that declares a newer Go than the one it was built with. On "Go language version ... is lower than the targeted Go version", tell the user; do not change the repo's config.
+- No config: use v2, which runs its defaults without a file.
+
+An old Makefile installs v1.64.8 only when golangci-lint is missing, so `make lint` can run the wrong version. Check with `golangci-lint --version`. If it is wrong, run the right one directly: `go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8 run ./...` (v1) or `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...` (v2).
+
+The sample `Makefile` runs golangci-lint and swag with `go run ...@<version>`, so each tool has the right version and is built with the repo's Go. A preinstalled tool built with an older Go breaks on a Go 1.27 repo: `swag` reports `method must have no type parameters`.

@@ -1,11 +1,11 @@
-# Repo và SQL (go-service)
+# Repo and SQL
 
-- `PostgresRepo` giữ `db *postgres.Postgres`. Mỗi file một method public.
-- SQL viết tay trong `const query = `...``, tham số `$1..$n`. Không nối chuỗi giá trị của người dùng vào SQL. Chỉ nối chuỗi cho phần điều kiện cố định, như `list_widgets.go`.
-- Không `SELECT *` và không `RETURNING *`. Dùng const `<bảng>Columns`, đặt ngay dưới struct của bảng, và const này phải liệt kê mọi tag `db` của struct đó.
-- Đọc: `pgxscan.Get` (một dòng) / `pgxscan.Select` (nhiều dòng).
-- Hàm tạo dòng mới nhận một struct `XParams`, như `CreateWidgetParams`. Hàm khác theo giới hạn 4 tham số ở SKILL.md mục 2.
-- Danh sách có lọc: `XFilter` struct, đếm tổng bằng `COUNT(*)` với cùng điều kiện, `ORDER BY` cố định, `LIMIT/OFFSET`.
-- Nhiều lệnh ghi phải cùng thành công hoặc cùng thất bại: dùng `r.db.WithTransaction(ctx, func(ctx context.Context, dbTx pgx.Tx) error {...})`, hoặc gộp thành một câu SQL có CTE (ví dụ: xoay một API key, vô hiệu khóa cũ và tạo khóa mới trong một câu). Khóa dòng sắp sửa bằng `SELECT ... FOR UPDATE`.
-- Lọc theo tenant ngay trong `WHERE` (`tenant_id = $1`). Không lọc sau khi đã đọc dữ liệu.
-- Repo có thể đọc/ghi cache (ví dụ đọc một API key theo mã băm). Khi ghi database, xóa cache của khóa đó sau khi ghi thành công.
+- `PostgresRepo` holds `db *postgres.Postgres`. One public method per file.
+- SQL is written by hand in a `query` const with `$1..$n` parameters. Never concatenate user values into SQL. Concatenate only fixed conditions, like `list_widgets.go`.
+- No `SELECT *` and no `RETURNING *`. Use a `<table>Columns` const right below the table's struct; it lists every `db` tag of that struct.
+- Reads: `pgxscan.Get` (one row), `pgxscan.Select` (many rows).
+- A function that creates a row takes an `XParams` struct, like `CreateWidgetParams`.
+- A filtered list has an `XFilter` struct, a `COUNT(*)` with the same conditions, a fixed `ORDER BY`, and `LIMIT/OFFSET`.
+- Writes that must succeed or fail together use `r.db.WithTransaction(ctx, func(ctx context.Context, dbTx pgx.Tx) error {...})`, or one SQL statement with CTEs (for example rotating an API key: disable the old one and create the new one). Lock rows you are about to change with `SELECT ... FOR UPDATE`.
+- Filter by tenant in the `WHERE` (`tenant_id = $1`), never after reading.
+- The repo may use a cache (for example an API key by its hash). After a successful write, delete that key from the cache.
